@@ -526,7 +526,12 @@ scanne (Trivy, bloquant sur CRITICAL/HIGH), avant de lancer en parallèle
 `claude-review.yml` relit chaque PR (hors brouillons et forks) et commente le
 diff (logique métier, sécurité, données, tests manquants) ; `claude.yml` répond
 quand on mentionne `@claude` dans une PR ou une issue (propriétaire et
-collaborateurs uniquement). Mise en place (une fois) : installer l'application
+collaborateurs uniquement) ; `claude-ci-fix.yml` réagit à un échec de la
+pipeline sur `main` (passage nocturne ou push) en ouvrant une PR (label
+`ci-auto-fix`) : un correctif s'il en existe un, sinon une exception documentée
+(`.trivyignore`, `api/.npmauditignore`) si la faille n'est pas atteignable — une
+issue à la place pour une faille atteignable sans correctif ou un échec
+passager, jamais de push direct sur `main`. Mise en place (une fois) : installer l'application
 GitHub [Claude](https://github.com/apps/claude) sur le repo, lancer
 `claude setup-token` en local puis `gh secret set CLAUDE_CODE_OAUTH_TOKEN`. La
 consommation est décomptée de l'abonnement Claude, sans clé API facturée à
