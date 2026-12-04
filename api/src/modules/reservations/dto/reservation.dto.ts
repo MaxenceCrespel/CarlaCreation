@@ -243,6 +243,13 @@ export class CreateReservationDto {
   @IsOptional()
   @IsIn(['full'])
   paymentOption?: 'full';
+
+  // Lien marqué par lequel la cliente est arrivée (?source=instagram…).
+  // Une valeur hors format est ignorée (voir common/traffic-campaign.ts).
+  @IsOptional()
+  @IsString()
+  @Length(1, 30)
+  source?: string;
 }
 
 export class UpdateReservationStatusDto {

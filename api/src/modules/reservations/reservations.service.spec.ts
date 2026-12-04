@@ -1894,6 +1894,28 @@ describe('ReservationsService', () => {
 
       expect(inserts[0]).toEqual(expect.objectContaining({ promotion_id: 9, reward_code_id: 42 }));
     });
+
+    it('keeps the tagged-link source of an online booking, and drops a malformed one', async () => {
+      const repos: Record<string, unknown> = {
+        [DailyHours.name]: { findOne: jest.fn().mockResolvedValue({ date: '2099-01-01', is_closed: false }) },
+        [DailyHoursRange.name]: { find: jest.fn().mockResolvedValue([{ open_time: '10:00', close_time: '12:00' }]) },
+        [Reservation.name]: { createQueryBuilder: () => ({ select: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), andWhere: jest.fn().mockReturnThis(), getMany: jest.fn().mockResolvedValue([]) }) },
+      };
+      (dataSource as any).getRepository = (entity: { name: string }) => repos[entity.name];
+      serviceRepo.findOne.mockResolvedValue({ ...HAIRCUT, price_cents: 3000 });
+      promotionsService.findSelectable.mockResolvedValue([]);
+      const inserts: Record<string, unknown>[] = [];
+      const capture = async (fn: (m: unknown) => unknown) =>
+        fn({ query: jest.fn(), insert: jest.fn(async (_e: unknown, payload: Record<string, unknown>) => (inserts.push(payload), { identifiers: [{ id: 1 }] })) });
+      dataSource.transaction.mockImplementationOnce(capture).mockImplementationOnce(capture);
+      const booking = { serviceId: 1, clientName: 'Alice', clientEmail: 'a@e.com', clientPhone: '0600000000', date: '2099-01-01', startTime: '10:00' };
+
+      await service.create({ ...booking, source: 'Instagram' } as any);
+      await service.create({ ...booking, source: 'not valid!' } as any);
+
+      expect(inserts[0]).toEqual(expect.objectContaining({ source: 'instagram' }));
+      expect(inserts[1]).toEqual(expect.objectContaining({ source: null }));
+    });
   });
 
   describe('cancelByGroupId — guards', () => {

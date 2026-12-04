@@ -36,8 +36,9 @@ export default function Confidentialite() {
             Stripe.
           </li>
           <li>
-            <strong>Navigation :</strong> des statistiques de fréquentation anonymes (pages vues, type d'appareil)
-            sans cookie publicitaire ni traceur tiers.
+            <strong>Navigation :</strong> des statistiques de fréquentation anonymes (pages vues, type d'appareil,
+            et le lien par lequel vous êtes arrivé·e, par exemple depuis Instagram) sans cookie publicitaire ni traceur
+            tiers. Ce lien d'arrivée est aussi noté sur votre réservation.
           </li>
           <li>
             <strong>Notifications :</strong> si vous autorisez les notifications depuis l'espace admin, un

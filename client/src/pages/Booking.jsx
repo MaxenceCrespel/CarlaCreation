@@ -11,6 +11,7 @@ import ReferralCodeForm from '../components/ReferralCodeForm';
 import { getStoredReferral } from '../utils/referralStorage';
 import { categoriesForService, initialCategoryId } from '../utils/categoryParam';
 import { BOOKING_DONE_KEY } from '../components/InstallAppBanner';
+import { getCampaign } from '../utils/campaign';
 
 const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 const HOURS_PREVIEW_DAYS = 14;
@@ -961,6 +962,7 @@ export default function Booking() {
           promotionId: selectedPromotionId ? Number(selectedPromotionId) : undefined,
           promoCode: promoCodeState === 'valid' ? appliedPromoCode?.code : undefined,
           paymentOption: stripeEnabled && paymentOption === 'full' ? 'full' : undefined,
+          source: getCampaign() ?? undefined,
         },
       });
 

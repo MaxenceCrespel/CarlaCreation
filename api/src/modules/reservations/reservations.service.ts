@@ -22,6 +22,7 @@ import { StripeService } from '../stripe/stripe.service';
 import { RewardsService } from '../rewards/rewards.service';
 import { siteConfig } from '../../site-config';
 import { config } from '../../config';
+import { normalizeCampaign } from '../../common/traffic-campaign';
 
 interface Guest {
   name: string;
@@ -66,6 +67,7 @@ interface ReservationWithServiceRow {
   promotion_label: string | null;
   cancellation_reason: string | null;
   paid_on_site: boolean;
+  source: string | null;
   addons: { name: string; extra_price_cents: number; extra_duration_minutes: number }[];
   // null when there's no online payment at all for this group (Stripe
   // wasn't configured at booking time, the client chose "payer sur
@@ -373,6 +375,7 @@ export class ReservationsService {
         clientPhone: dto.clientPhone,
         notes: dto.notes || '',
         status: 'pending',
+        source: normalizeCampaign(dto.source),
         atClientHome,
         clientAddress,
         travelDistanceKm: travel.distanceKm,
@@ -492,6 +495,7 @@ export class ReservationsService {
       clientPhone: dto.clientPhone,
       notes: dto.notes || '',
       status,
+      source: null,
       atClientHome,
       clientAddress,
       travelDistanceKm: travel.distanceKm,
@@ -626,6 +630,8 @@ export class ReservationsService {
       clientPhone: string;
       notes: string;
       status: ReservationStatus;
+      // Lien marqué (?source=…) de la réservation en ligne ; null côté admin.
+      source: string | null;
       atClientHome: boolean;
       clientAddress: string | null;
       travelDistanceKm: number | null;
@@ -671,6 +677,7 @@ export class ReservationsService {
           end_time: endTime,
           notes: common.notes,
           status: common.status,
+          source: common.source,
           at_client_home: common.atClientHome,
           client_address: common.clientAddress,
           travel_distance_km: common.travelDistanceKm,
@@ -727,7 +734,7 @@ export class ReservationsService {
               r.start_time, r.end_time, r.notes, r.status, r.created_at, r.service_id, r.client_id,
               r.at_client_home, r.client_address,
               r.travel_distance_km::float8 AS travel_distance_km, r.travel_duration_minutes, r.travel_fee_cents,
-              r.promotion_id, r.discount_percent, r.discount_cents, p.label AS promotion_label, r.cancellation_reason, r.paid_on_site,
+              r.promotion_id, r.discount_percent, r.discount_cents, p.label AS promotion_label, r.cancellation_reason, r.paid_on_site, r.source,
               s.name AS service_name, s.price_cents
        FROM reservations r
        JOIN services s ON s.id = r.service_id

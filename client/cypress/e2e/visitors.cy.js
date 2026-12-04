@@ -21,6 +21,19 @@ describe('Admin — Visiteurs', () => {
     cy.contains('.rank-list .rank-row', 'Accueil').should('exist');
   });
 
+  it('a tagged link (?source=…) is counted under "Liens suivis" and removed from the address', () => {
+    cy.intercept('POST', '/api/track').as('track');
+    cy.visit('/services?source=Insta');
+    cy.location('search').should('eq', '');
+    cy.location('pathname').should('eq', '/services');
+    cy.wait('@track').its('request.body').should('deep.include', { path: '/services', source: 'instagram' });
+
+    cy.adminLogin();
+    cy.contains('button.admin-nav-link', 'Visiteurs').click();
+    cy.contains('.section-label', 'Liens suivis');
+    cy.contains('.campaign-table tr', 'Instagram').should('exist');
+  });
+
   it('switching period reloads the stats under a new label', () => {
     cy.adminLogin();
     cy.contains('button.admin-nav-link', 'Visiteurs').click();

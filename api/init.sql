@@ -214,6 +214,7 @@ CREATE TABLE
         client_id INTEGER REFERENCES clients (id) ON DELETE SET NULL,
         promotion_id INTEGER REFERENCES promotions (id) ON DELETE SET NULL,
         reward_code_id INTEGER REFERENCES promotions (id) ON DELETE SET NULL,
+        source VARCHAR(30),
         discount_percent INTEGER NOT NULL DEFAULT 0,
         discount_cents INTEGER NOT NULL DEFAULT 0,
         cancellation_reason TEXT,
@@ -358,6 +359,7 @@ CREATE TABLE
         visitor_id TEXT NOT NULL,
         source TEXT NOT NULL,
         device TEXT NOT NULL,
+        campaign VARCHAR(30),
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
 
@@ -440,7 +442,8 @@ VALUES
     (1787000000000, 'AddAccountLifecycle1787000000000'),
     (1787100000000, 'AddClientFirstAndLastName1787100000000'),
     (1787300000000, 'AddReservationRewardCode1787300000000'),
-    (1787400000000, 'AddClientMessages1787400000000');
+    (1787400000000, 'AddClientMessages1787400000000'),
+    (1787500000000, 'AddTrafficCampaign1787500000000');
 
 -- Admin account — username "carla", password "Carla0303!" (bcrypt, cost 12).
 -- Change this password after first login in a real deployment.

@@ -1,5 +1,6 @@
 import { formatPrice } from '../../../utils/format';
 import { mapsUrl, PAYMENT_STATUS_LABELS, reservationTotalCents, STATUS_LABELS, wazeUrl } from '../reservationUtils';
+import { campaignLabel } from '../../../utils/campaign';
 import { Badge, Icon, Sheet, Switch } from './ui';
 import { capitalize, formatDayLong, relativeDay, smsHref, STATUS_TONE, telHref, todayStr } from './helpers';
 
@@ -123,6 +124,12 @@ export default function RdvSheet({ reservation: r, reservations, onClose, action
           <div>
             <dt>Note</dt>
             <dd>{r.notes}</dd>
+          </div>
+        )}
+        {r.source && (
+          <div>
+            <dt>Provenance</dt>
+            <dd>Lien {campaignLabel(r.source)}</dd>
           </div>
         )}
         {r.status === 'cancelled' && r.cancellation_reason && (

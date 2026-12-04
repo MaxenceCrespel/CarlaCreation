@@ -67,7 +67,8 @@ describe('AnalyticsService', () => {
 
   beforeEach(async () => {
     repo = { create: jest.fn((v) => v), save: jest.fn((v) => Promise.resolve(v)) };
-    dataSource = { query: jest.fn() };
+    // Défaut [] : la 3e requête (réservations par lien marqué) est vide sauf mention contraire.
+    dataSource = { query: jest.fn().mockResolvedValue([]) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -88,8 +89,37 @@ describe('AnalyticsService', () => {
       visitor_id: 'visitor-1',
       source: 'direct',
       device: 'mobile',
+      campaign: null,
     });
     expect(repo.save).toHaveBeenCalled();
+  });
+
+  it('record() keeps the tagged-link source of the visit', async () => {
+    await service.record('/', 'visitor-1', 'social', 'mobile', 'instagram');
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ campaign: 'instagram' }));
+  });
+
+  it('counts visits per tagged link once per visit, alongside bookings', async () => {
+    const now = new Date();
+    const rows = [
+      { path: '/', visitor_id: 'a', source: 'social', device: 'mobile', campaign: 'instagram', created_at: now },
+      { path: '/booking', visitor_id: 'a', source: 'direct', device: 'mobile', campaign: 'instagram', created_at: now },
+      { path: '/', visitor_id: 'b', source: 'social', device: 'mobile', campaign: 'instagram', created_at: now },
+      { path: '/', visitor_id: 'c', source: 'direct', device: 'mobile', campaign: 'facebook', created_at: now },
+      { path: '/', visitor_id: 'd', source: 'search', device: 'desktop', campaign: null, created_at: now },
+    ];
+    dataSource.query
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ source: 'gbp', bookings: 1 }, { source: 'instagram', bookings: 1 }]);
+
+    const stats = await service.getStats('m1');
+
+    expect(stats.campaigns).toEqual([
+      { source: 'instagram', visits: 2, bookings: 1 },
+      { source: 'gbp', visits: 0, bookings: 1 },
+      { source: 'facebook', visits: 1, bookings: 0 },
+    ]);
   });
 
   it('rejects an invalid period', async () => {
