@@ -165,11 +165,12 @@ export class AnalyticsService {
     };
   }
 
-  // Réservations en ligne (une par groupe) arrivées par un lien marqué.
+  // Réservations en ligne (une par groupe) arrivées par un lien marqué,
+  // hors réservations annulées ou refusées.
   private async fetchBookingsBySource(from: Date, to: Date): Promise<Map<string, number>> {
     const rows: { source: string; bookings: number }[] = await this.dataSource.query(
-      `SELECT source, COUNT(DISTINCT group_id)::int AS bookings FROM reservations
-       WHERE source IS NOT NULL AND created_at >= $1 AND created_at < $2
+      `SELECT source, COUNT(DISTINCT COALESCE(group_id::text, id::text))::int AS bookings FROM reservations
+       WHERE source IS NOT NULL AND status NOT IN ('cancelled', 'refused') AND created_at >= $1 AND created_at < $2
        GROUP BY source`,
       [from.toISOString(), to.toISOString()],
     );

@@ -9,6 +9,5 @@ export class TrackPageViewDto {
   // Lien marqué (?source=instagram…) ; une valeur hors format est ignorée, pas refusée.
   @IsOptional()
   @IsString()
-  @Length(1, 30)
   source?: string;
 }

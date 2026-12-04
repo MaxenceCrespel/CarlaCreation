@@ -245,10 +245,10 @@ export class CreateReservationDto {
   paymentOption?: 'full';
 
   // Lien marqué par lequel la cliente est arrivée (?source=instagram…).
-  // Une valeur hors format est ignorée (voir common/traffic-campaign.ts).
+  // Une valeur hors format (ou trop longue) est ignorée, jamais refusée : une
+  // statistique ne doit pas faire échouer une réservation (voir common/traffic-campaign.ts).
   @IsOptional()
   @IsString()
-  @Length(1, 30)
   source?: string;
 }
 
