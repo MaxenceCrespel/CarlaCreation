@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import ReservationsCalendar from './ReservationsCalendar';
 import { formatPrice } from '../../utils/format';
 import { mapsUrl, PAYMENT_STATUS_LABELS, reservationTotalCents, STATUS_LABELS, wazeUrl } from './reservationUtils';
+import { campaignLabel } from '../../utils/campaign';
 
 const PAYMENT_STATUS_BADGE_CLASS = {
   pending: 'status-pending',
@@ -1036,6 +1037,12 @@ function ReservationDetailModal({ reservation: r, onClose, onUpdateStatus, onEdi
             <div>
               <dt>Note</dt>
               <dd>{r.notes}</dd>
+            </div>
+          )}
+          {r.source && (
+            <div>
+              <dt>Provenance</dt>
+              <dd>Lien {campaignLabel(r.source)}</dd>
             </div>
           )}
           <div>

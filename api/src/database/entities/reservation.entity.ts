@@ -97,6 +97,11 @@ export class Reservation {
   @Column({ type: 'int', nullable: true })
   reward_code_id: number | null;
 
+  // Lien marqué par lequel la cliente est arrivée sur le site avant de
+  // réserver (?source=instagram…), voir common/traffic-campaign.ts.
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  source: string | null;
+
   @Column({ type: 'int', default: 0 })
   discount_percent: number;
 

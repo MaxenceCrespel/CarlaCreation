@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../api/client';
+import { campaignLabel } from '../../utils/campaign';
 
 const PERIODS = [
   { key: 'w1', label: '7 derniers jours' },
@@ -35,6 +36,10 @@ const EXPLANATIONS = {
   sources: {
     title: "D'où viennent les visites",
     text: 'Comment les visiteurs arrivent sur le site : recherche Google, adresse tapée directement (ou favori), lien sur les réseaux sociaux, ou lien depuis un autre site.',
+  },
+  liens: {
+    title: 'Liens suivis',
+    text: "Les visites et réservations arrivées par un lien marqué, par exemple carlacreation.fr/?source=instagram dans la bio Instagram ou ?source=facebook sur Facebook. Une visite n'est comptée qu'une fois, même si elle consulte plusieurs pages ; une réservation regroupe toutes les personnes réservées ensemble.",
   },
   appareils: {
     title: 'Appareils',
@@ -261,6 +266,36 @@ export default function VisitorsTab() {
                   </div>
                 ))}
               </div>
+            )}
+          </div>
+
+          <p className="section-label">Liens suivis</p>
+          <div className="card-wrap">
+            <InfoButton explainKey="liens" onOpen={setExplainKey} />
+            {(stats.campaigns ?? []).length === 0 ? (
+              <p className="loading-text">
+                Aucune visite par un lien suivi sur cette période. Ajoutez par exemple <code>?source=instagram</code> à l'adresse
+                du site dans votre bio Instagram.
+              </p>
+            ) : (
+              <table className="campaign-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Lien</th>
+                    <th scope="col">Visites</th>
+                    <th scope="col">Réservations</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.campaigns.map((c) => (
+                    <tr key={c.source}>
+                      <td>{campaignLabel(c.source)}</td>
+                      <td>{c.visits}</td>
+                      <td>{c.bookings}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
 

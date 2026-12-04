@@ -3,6 +3,7 @@ import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/c
 import type { Request, Response } from 'express';
 import { config } from '../../config';
 import { CsrfGuard } from '../../common/csrf';
+import { normalizeCampaign } from '../../common/traffic-campaign';
 import { AnalyticsService, classifyDevice, classifySource } from './analytics.service';
 import { TrackPageViewDto } from './dto/track.dto';
 
@@ -34,6 +35,6 @@ export class TrackController {
 
     const source = classifySource(req.get('referer') ?? undefined, config.PUBLIC_ORIGIN);
     const device = classifyDevice(req.get('user-agent') ?? undefined);
-    await this.analyticsService.record(dto.path, visitorId, source, device);
+    await this.analyticsService.record(dto.path, visitorId, source, device, normalizeCampaign(dto.source));
   }
 }

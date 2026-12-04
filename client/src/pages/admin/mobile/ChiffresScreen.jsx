@@ -3,6 +3,7 @@ import { apiFetch } from '../../../api/client';
 import { formatPrice } from '../../../utils/format';
 import { Chips, ErrorText, Loading, Segmented, Sheet, TopBar } from './ui';
 import { formatDayLong, monthLabel, MONTH_NAMES, shiftMonth, todayStr } from './helpers';
+import { campaignLabel } from '../../../utils/campaign';
 
 // Explications affichées quand on touche un chiffre (le « i ») — même
 // définition que les calculs du tableau de bord côté serveur.
@@ -26,6 +27,7 @@ const EXPLAIN = {
   traffic: ['Fréquentation', 'Les visites jour par jour (ou semaine par semaine sur 3 mois). Touchez une barre pour le détail.', ''],
   pages: ['Pages les plus vues', 'Les pages les plus consultées sur la période.', ''],
   sources: ["D'où viennent les visites", 'Recherche Google, adresse tapée directement, réseaux sociaux ou lien depuis un autre site.', ''],
+  campaigns: ['Liens suivis', "Les visites et réservations arrivées par un lien marqué, par exemple carlacreation.fr/?source=instagram dans la bio Instagram.", ''],
   devices: ['Appareils', 'Le type d’appareil utilisé : la plupart des visiteurs viennent sur téléphone.', ''],
 };
 
@@ -372,11 +374,21 @@ function Visitors({ onInfo }) {
       {[
         { key: 'pages', title: 'Pages les plus vues', rows: stats.topPages.map((p) => ({ name: p.label, value: p.count, label: `${p.count} vue${p.count > 1 ? 's' : ''}` })) },
         { key: 'sources', title: "D'où viennent les visites", rows: stats.sources.map((s) => ({ name: s.name, value: s.pct, label: `${s.pct.toLocaleString('fr-FR')} %` })) },
+        {
+          key: 'campaigns',
+          title: 'Liens suivis',
+          rows: (stats.campaigns ?? []).map((c) => ({
+            name: campaignLabel(c.source),
+            value: c.visits,
+            label: `${c.visits} visite${c.visits > 1 ? 's' : ''} · ${c.bookings} résa${c.bookings > 1 ? 's' : ''}`,
+          })),
+          empty: 'Aucune visite par un lien suivi (ex. ?source=instagram) sur cette période.',
+        },
         { key: 'devices', title: 'Appareils', rows: stats.devices.map((d) => ({ name: d.name, value: d.pct, label: `${d.pct.toLocaleString('fr-FR')} %` })) },
       ].map((block) => (
         <section key={block.key} className="m-card m-card-pad">
           <InfoTitle onInfo={() => onInfo(block.key)}>{block.title}</InfoTitle>
-          {block.rows.length === 0 ? <p className="m-muted">Aucune visite sur cette période.</p> : <Bars rows={block.rows} />}
+          {block.rows.length === 0 ? <p className="m-muted">{block.empty ?? 'Aucune visite sur cette période.'}</p> : <Bars rows={block.rows} />}
         </section>
       ))}
     </>

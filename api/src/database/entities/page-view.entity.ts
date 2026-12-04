@@ -26,6 +26,11 @@ export class PageView {
   @Column()
   device: DeviceType;
 
+  // Lien marqué par lequel la visite est arrivée (?source=instagram…), voir
+  // common/traffic-campaign.ts. Null pour une visite sans lien marqué.
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  campaign: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 }

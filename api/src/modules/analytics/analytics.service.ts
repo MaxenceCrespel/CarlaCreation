@@ -80,6 +80,14 @@ export function classifyDevice(userAgent: string | undefined): DeviceType {
   return 'desktop';
 }
 
+// Une ligne par lien marqué : visites et réservations, triées par réservations puis visites.
+export function mergeCampaigns(visits: Map<string, number>, bookings: Map<string, number>): { source: string; visits: number; bookings: number }[] {
+  const keys = new Set([...visits.keys(), ...bookings.keys()]);
+  return [...keys]
+    .map((source) => ({ source, visits: visits.get(source) ?? 0, bookings: bookings.get(source) ?? 0 }))
+    .sort((a, b) => b.bookings - a.bookings || b.visits - a.visits || a.source.localeCompare(b.source));
+}
+
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
@@ -100,6 +108,7 @@ interface RawRow {
   visitor_id: string;
   source: TrafficSource;
   device: DeviceType;
+  campaign: string | null;
   created_at: Date;
 }
 
@@ -110,8 +119,8 @@ export class AnalyticsService {
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
-  async record(path: string, visitorId: string, source: TrafficSource, device: DeviceType): Promise<void> {
-    const view = this.pageViewRepo.create({ path: normalizePath(path), visitor_id: visitorId, source, device });
+  async record(path: string, visitorId: string, source: TrafficSource, device: DeviceType, campaign: string | null = null): Promise<void> {
+    const view = this.pageViewRepo.create({ path: normalizePath(path), visitor_id: visitorId, source, device, campaign });
     await this.pageViewRepo.save(view);
   }
 
@@ -125,7 +134,11 @@ export class AnalyticsService {
     const prevTo = from;
     const prevFrom = new Date(from.getTime() - days * 86_400_000);
 
-    const [currentRows, previousRows] = await Promise.all([this.fetchRows(from, to), this.fetchRows(prevFrom, prevTo)]);
+    const [currentRows, previousRows, bookingsBySource] = await Promise.all([
+      this.fetchRows(from, to),
+      this.fetchRows(prevFrom, prevTo),
+      this.fetchBookingsBySource(from, to),
+    ]);
 
     const current = this.aggregate(currentRows);
     const previous = this.aggregate(previousRows);
@@ -148,12 +161,25 @@ export class AnalyticsService {
       topPages: current.topPages,
       sources: current.sources,
       devices: current.devices,
+      campaigns: mergeCampaigns(current.campaignVisits, bookingsBySource),
     };
+  }
+
+  // Réservations en ligne (une par groupe) arrivées par un lien marqué,
+  // hors réservations annulées ou refusées.
+  private async fetchBookingsBySource(from: Date, to: Date): Promise<Map<string, number>> {
+    const rows: { source: string; bookings: number }[] = await this.dataSource.query(
+      `SELECT source, COUNT(DISTINCT COALESCE(group_id::text, id::text))::int AS bookings FROM reservations
+       WHERE source IS NOT NULL AND status NOT IN ('cancelled', 'refused') AND created_at >= $1 AND created_at < $2
+       GROUP BY source`,
+      [from.toISOString(), to.toISOString()],
+    );
+    return new Map(rows.map((r) => [r.source, Number(r.bookings)]));
   }
 
   private async fetchRows(from: Date, to: Date): Promise<RawRow[]> {
     return this.dataSource.query(
-      `SELECT path, visitor_id, source, device, created_at FROM page_views WHERE created_at >= $1 AND created_at < $2`,
+      `SELECT path, visitor_id, source, device, campaign, created_at FROM page_views WHERE created_at >= $1 AND created_at < $2`,
       [from.toISOString(), to.toISOString()],
     );
   }
@@ -177,6 +203,7 @@ export class AnalyticsService {
     let bounced = 0;
     const sourceCounts = new Map<TrafficSource, number>();
     const deviceCounts = new Map<DeviceType, number>();
+    const campaignVisits = new Map<string, number>();
     for (const sessionRows of sessions.values()) {
       if (sessionRows.length === 1) bounced += 1;
       // First event of the session decides its source/device — a referrer
@@ -184,6 +211,9 @@ export class AnalyticsService {
       const first = sessionRows.reduce((a, b) => (new Date(a.created_at) <= new Date(b.created_at) ? a : b));
       sourceCounts.set(first.source, (sourceCounts.get(first.source) ?? 0) + 1);
       deviceCounts.set(first.device, (deviceCounts.get(first.device) ?? 0) + 1);
+      // Le lien marqué est renvoyé à chaque page de la visite : le premier trouvé suffit.
+      const campaign = sessionRows.find((r) => r.campaign)?.campaign;
+      if (campaign) campaignVisits.set(campaign, (campaignVisits.get(campaign) ?? 0) + 1);
     }
 
     const pathCounts = new Map<string, number>();
@@ -211,6 +241,7 @@ export class AnalyticsService {
       topPages,
       sources,
       devices,
+      campaignVisits,
     };
   }
 
