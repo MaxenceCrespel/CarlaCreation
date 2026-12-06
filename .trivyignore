@@ -39,3 +39,15 @@ CVE-2026-140246
 CVE-2026-140247
 CVE-2026-140249
 CVE-2026-140250
+
+# tar 7.5.21 (même copie vendored dans npm que ci-dessus), CVE-2026-140229,
+# HIGH, détectée par Trivy le 2026-12-06 : faille de node-tar corrigée
+# uniquement en 8.0.0 (version corrigée indiquée par Trivy, aucune 7.x
+# corrigée). npm 12.2.3 (latest au 2026-12-06, source :
+# https://registry.npmjs.org/npm/latest) dépend toujours de tar ^7.5.22, donc
+# même blocage que les CVE ci-dessus : tar 8 casse `npm install`. Non
+# atteignable en production : le conteneur n'utilise npm que pour
+# `npm run migration:run` / `npm run backup`, qui ne créent ni n'extraient
+# aucune archive tar. À retirer avec le bloc ci-dessus quand npm embarquera
+# tar 8 — vérifier `npm view npm@latest dependencies.tar`.
+CVE-2026-140229
