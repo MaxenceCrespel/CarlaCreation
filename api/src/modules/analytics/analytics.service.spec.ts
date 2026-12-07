@@ -99,12 +99,12 @@ describe('AnalyticsService', () => {
     expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ campaign: 'instagram' }));
   });
 
-  it('counts visits per tagged link once per visit, alongside bookings', async () => {
+  it('merges tagged links and deduced sources into one provenance, each visit counted once', async () => {
     const now = new Date();
     const rows = [
       { path: '/', visitor_id: 'a', source: 'social', device: 'mobile', campaign: 'instagram', created_at: now },
       { path: '/booking', visitor_id: 'a', source: 'direct', device: 'mobile', campaign: 'instagram', created_at: now },
-      { path: '/', visitor_id: 'b', source: 'social', device: 'mobile', campaign: 'instagram', created_at: now },
+      { path: '/', visitor_id: 'b', source: 'direct', device: 'mobile', campaign: 'instagram', created_at: now },
       { path: '/', visitor_id: 'c', source: 'direct', device: 'mobile', campaign: 'facebook', created_at: now },
       { path: '/', visitor_id: 'd', source: 'search', device: 'desktop', campaign: null, created_at: now },
     ];
@@ -115,10 +115,11 @@ describe('AnalyticsService', () => {
 
     const stats = await service.getStats('m1');
 
-    expect(stats.campaigns).toEqual([
-      { source: 'instagram', visits: 2, bookings: 1 },
-      { source: 'gbp', visits: 0, bookings: 1 },
-      { source: 'facebook', visits: 1, bookings: 0 },
+    expect(stats.provenance).toEqual([
+      { key: 'instagram', link: true, name: null, visits: 2, pct: 50, bookings: 1 },
+      { key: 'facebook', link: true, name: null, visits: 1, pct: 25, bookings: 0 },
+      { key: 'search', link: false, name: 'Recherche Google', visits: 1, pct: 25, bookings: null },
+      { key: 'gbp', link: true, name: null, visits: 0, pct: 0, bookings: 1 },
     ]);
   });
 

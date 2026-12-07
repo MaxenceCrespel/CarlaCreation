@@ -26,8 +26,7 @@ const EXPLAIN = {
   bounce: ['Taux de rebond', "La part des visites où la personne repart après une seule page. Un taux élevé peut vouloir dire que la page d'arrivée ne répond pas à ce qu'elle cherchait.", ''],
   traffic: ['Fréquentation', 'Les visites jour par jour (ou semaine par semaine sur 3 mois). Touchez une barre : tous les chiffres de la page portent alors sur ce jour (ou cette semaine).', ''],
   pages: ['Pages les plus vues', 'Les pages les plus consultées sur la période.', ''],
-  sources: ["D'où viennent les visites", 'Recherche Google, adresse tapée directement, réseaux sociaux ou lien depuis un autre site.', ''],
-  campaigns: ['Liens suivis', "Les visites et réservations arrivées par un lien marqué, par exemple carlacreation.fr/?source=instagram dans la bio Instagram.", ''],
+  provenance: ['Provenance', "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Recherche Google, Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.", ''],
   devices: ['Appareils', 'Le type d’appareil utilisé : la plupart des visiteurs viennent sur téléphone.', ''],
 };
 
@@ -410,16 +409,14 @@ function VisitorFigures({ stats, onInfo, versus, scope }) {
       </div>
       {[
         { key: 'pages', title: 'Pages les plus vues', rows: stats.topPages.map((p) => ({ name: p.label, value: p.count, label: `${p.count} vue${p.count > 1 ? 's' : ''}` })) },
-        { key: 'sources', title: "D'où viennent les visites", rows: stats.sources.map((s) => ({ name: s.name, value: s.pct, label: `${s.pct.toLocaleString('fr-FR')} %` })) },
         {
-          key: 'campaigns',
-          title: 'Liens suivis',
-          rows: (stats.campaigns ?? []).map((c) => ({
-            name: campaignLabel(c.source),
-            value: c.visits,
-            label: `${c.visits} visite${c.visits > 1 ? 's' : ''} · ${c.bookings} résa${c.bookings > 1 ? 's' : ''}`,
+          key: 'provenance',
+          title: 'Provenance',
+          rows: (stats.provenance ?? []).map((p) => ({
+            name: p.link ? campaignLabel(p.key) : p.name,
+            value: p.visits,
+            label: `${p.visits} visite${p.visits > 1 ? 's' : ''}${p.link ? ` · ${p.bookings} résa${p.bookings > 1 ? 's' : ''}` : ` · ${p.pct.toLocaleString('fr-FR')} %`}`,
           })),
-          empty: `Aucune visite par un lien suivi ${scope}.`,
         },
         { key: 'devices', title: 'Appareils', rows: stats.devices.map((d) => ({ name: d.name, value: d.pct, label: `${d.pct.toLocaleString('fr-FR')} %` })) },
       ].map((block) => (

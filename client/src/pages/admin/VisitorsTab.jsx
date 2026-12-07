@@ -33,13 +33,9 @@ const EXPLANATIONS = {
     title: 'Pages les plus vues',
     text: 'Les pages les plus consultées sur la période, classées de la plus à la moins visitée. Utile pour savoir ce qui intéresse le plus vos visiteurs.',
   },
-  sources: {
-    title: "D'où viennent les visites",
-    text: 'Comment les visiteurs arrivent sur le site : recherche Google, adresse tapée directement (ou favori), lien sur les réseaux sociaux, ou lien depuis un autre site.',
-  },
-  liens: {
-    title: 'Liens suivis',
-    text: "Les visites et réservations arrivées par un lien marqué, par exemple carlacreation.fr/?source=instagram dans la bio Instagram ou ?source=facebook sur Facebook. Une visite n'est comptée qu'une fois, même si elle consulte plusieurs pages ; une réservation regroupe toutes les personnes réservées ensemble.",
+  provenance: {
+    title: 'Provenance',
+    text: "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Recherche Google, Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.",
   },
   appareils: {
     title: 'Appareils',
@@ -289,51 +285,28 @@ export default function VisitorsTab() {
                 )}
               </div>
 
-              <p className="section-label">D'où viennent les visites</p>
+              <p className="section-label">Provenance</p>
               <div className="card-wrap">
-                <InfoButton explainKey="sources" onOpen={setExplainKey} />
-                {view.sources.length === 0 ? (
+                <InfoButton explainKey="provenance" onOpen={setExplainKey} />
+                {(view.provenance ?? []).length === 0 ? (
                   <p className="loading-text">Aucune visite {scope}.</p>
-                ) : (
-                  <div className="breakdown">
-                    {view.sources.map((s) => (
-                      <div className="breakdown-row" key={s.name}>
-                        <div className="breakdown-top">
-                          <span className="breakdown-name">{s.name}</span>
-                          <span className="breakdown-pct">{s.pct.toLocaleString('fr-FR')} %</span>
-                        </div>
-                        <div className="progress-bar-track">
-                          <div className="progress-bar-fill" style={{ width: `${s.pct}%` }} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <p className="section-label">Liens suivis</p>
-              <div className="card-wrap">
-                <InfoButton explainKey="liens" onOpen={setExplainKey} />
-                {(view.campaigns ?? []).length === 0 ? (
-                  <p className="loading-text">
-                    Aucune visite par un lien suivi {scope}. Ajoutez par exemple <code>?source=instagram</code> à l'adresse
-                    du site dans votre bio Instagram.
-                  </p>
                 ) : (
                   <table className="campaign-table">
                     <thead>
                       <tr>
-                        <th scope="col">Lien</th>
+                        <th scope="col">Provenance</th>
                         <th scope="col">Visites</th>
+                        <th scope="col">Part</th>
                         <th scope="col">Réservations</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {view.campaigns.map((c) => (
-                        <tr key={c.source}>
-                          <td>{campaignLabel(c.source)}</td>
-                          <td>{c.visits}</td>
-                          <td>{c.bookings}</td>
+                      {view.provenance.map((p) => (
+                        <tr key={`${p.link ? 'lien' : 'auto'}-${p.key}`}>
+                          <td>{p.link ? `${campaignLabel(p.key)} (lien)` : p.name}</td>
+                          <td>{p.visits}</td>
+                          <td>{p.pct.toLocaleString('fr-FR')} %</td>
+                          <td>{p.link ? p.bookings : '—'}</td>
                         </tr>
                       ))}
                     </tbody>
