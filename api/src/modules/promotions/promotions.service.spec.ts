@@ -27,10 +27,10 @@ describe('PromotionsService', () => {
     service = module.get(PromotionsService);
   });
 
-  it('releaseCodes gives back only personal, spent codes', async () => {
+  it('releaseCodes gives back only single-use (personal or bon), spent codes', async () => {
     await service.releaseCodes([4, 5]);
     expect(qb.set).toHaveBeenCalledWith(expect.objectContaining({ used_at: null }));
-    expect(qb.where).toHaveBeenCalledWith(expect.stringContaining('client_id IS NOT NULL AND used_at IS NOT NULL'), { ids: [4, 5] });
+    expect(qb.where).toHaveBeenCalledWith(expect.stringContaining('(client_id IS NOT NULL OR single_use = true) AND used_at IS NOT NULL'), { ids: [4, 5] });
   });
 
   it("releaseCodes never extends a code on the client's own cancellation", async () => {
@@ -44,9 +44,9 @@ describe('PromotionsService', () => {
     expect(expires_at()).toContain('now() + interval');
   });
 
-  it('reclaimCodes spends again only personal, unspent codes', async () => {
+  it('reclaimCodes spends again only single-use, unspent codes', async () => {
     await service.reclaimCodes([4]);
-    expect(qb.where).toHaveBeenCalledWith(expect.stringContaining('client_id IS NOT NULL AND used_at IS NULL'), { ids: [4] });
+    expect(qb.where).toHaveBeenCalledWith(expect.stringContaining('(client_id IS NOT NULL OR single_use = true) AND used_at IS NULL'), { ids: [4] });
   });
 
   it('release/reclaim do nothing without ids', async () => {
@@ -188,6 +188,57 @@ describe('PromotionsService', () => {
       const expiresAt = new Date();
       await service.createAutoCode('Fidélité', 0, 7, { amountCents: 500, expiresAt });
       expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ discount_percent: 0, discount_cents: 500, expires_at: expiresAt }));
+    });
+  });
+
+  describe('bons en euros (concours, cadeau)', () => {
+    it('creates a single-use euro code anyone can use, with the given code', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await service.create({ label: 'Concours Instagram', amountCents: 3000, code: 'concours30' });
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ discount_percent: 0, discount_cents: 3000, requires_code: true, code: 'CONCOURS30', single_use: true, expires_at: null }),
+      );
+      expect(repo.create.mock.calls[0][0].client_id).toBeUndefined();
+    });
+
+    it('generates a code when none is given', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await service.create({ label: 'Concours', amountCents: 3000 });
+      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^[A-Z2-9]{8}$/) }));
+    });
+
+    it('is valid until the end of its last day, and refuses a past date', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await service.create({ label: 'Concours', amountCents: 3000, expiresOn: '2099-03-31' });
+      const { expires_at } = repo.create.mock.calls[0][0];
+      expect(expires_at.getFullYear()).toBe(2099);
+      expect(expires_at.getMonth()).toBe(2);
+      expect(expires_at.getDate()).toBe(31);
+      expect(expires_at.getHours()).toBe(23);
+      await expect(service.create({ label: 'Concours', amountCents: 3000, expiresOn: '2020-01-01' })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a duplicate code', async () => {
+      repo.findOne.mockResolvedValue({ id: 2, code: 'CONCOURS30' });
+      await expect(service.create({ label: 'Concours', amountCents: 3000, code: 'CONCOURS30' })).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('can be used once by anyone, guest included, then no more', async () => {
+      const bon = { id: 9, code: 'CONCOURS30', active: true, requires_code: true, client_id: null, single_use: true, used_at: null, discount_cents: 3000 };
+      repo.findOne.mockResolvedValueOnce(bon);
+      await expect(service.findByCode('concours30', null)).resolves.toBe(bon);
+      repo.findOne.mockResolvedValueOnce({ ...bon, used_at: new Date() });
+      await expect(service.findByCode('CONCOURS30', null)).rejects.toThrow('Ce code promo a déjà été utilisé.');
+    });
+
+    it('never turns its euro amount into a percentage on update', async () => {
+      repo.findOne.mockResolvedValue({ id: 9, label: 'Concours', discount_percent: 0, discount_cents: 3000, requires_code: true });
+      await service.update(9, { discountPercent: 10 });
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ discount_percent: 0, discount_cents: 3000 }));
+    });
+
+    it('requires a percentage when there is no euro amount', async () => {
+      await expect(service.create({ label: 'Sans rien' } as any)).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 });

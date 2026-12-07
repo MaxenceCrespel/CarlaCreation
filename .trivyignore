@@ -24,6 +24,7 @@ CVE-2026-82333
 # `npm run migration:run` / `npm run backup`, which never create or extract
 # a tar archive. Remove these lines once npm ships with tar 8 — check
 # `npm view npm@latest dependencies.tar`.
+CVE-2026-140229
 CVE-2026-140230
 CVE-2026-140231
 CVE-2026-140234

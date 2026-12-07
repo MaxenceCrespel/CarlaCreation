@@ -1895,6 +1895,29 @@ describe('ReservationsService', () => {
       expect(inserts[0]).toEqual(expect.objectContaining({ promotion_id: 9, reward_code_id: 42 }));
     });
 
+    it('spends a single-use euro bon for a guest without account, €30 off', async () => {
+      const repos: Record<string, unknown> = {
+        [DailyHours.name]: { findOne: jest.fn().mockResolvedValue({ date: '2099-01-01', is_closed: false }) },
+        [DailyHoursRange.name]: { find: jest.fn().mockResolvedValue([{ open_time: '10:00', close_time: '12:00' }]) },
+        [Reservation.name]: { createQueryBuilder: () => ({ select: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), andWhere: jest.fn().mockReturnThis(), getMany: jest.fn().mockResolvedValue([]) }) },
+      };
+      (dataSource as any).getRepository = (entity: { name: string }) => repos[entity.name];
+      serviceRepo.findOne.mockResolvedValue({ ...HAIRCUT, price_cents: 4500 });
+      promotionsService.findSelectable.mockResolvedValue([]);
+      promotionsService.findByCode.mockResolvedValue({ id: 77, discount_percent: 0, discount_cents: 3000, client_id: null, single_use: true });
+      const markUsed = jest.fn().mockResolvedValue(true);
+      (promotionsService as any).markUsed = markUsed;
+      const inserts: Record<string, unknown>[] = [];
+      dataSource.transaction.mockImplementationOnce(async (fn) =>
+        fn({ query: jest.fn(), insert: jest.fn(async (_e: unknown, payload: Record<string, unknown>) => (inserts.push(payload), { identifiers: [{ id: 1 }] })) }),
+      );
+
+      await service.create({ serviceId: 1, clientName: 'Gagnante', clientEmail: 'g@e.com', clientPhone: '0600000000', date: '2099-01-01', startTime: '10:00', promoCode: 'CONCOURS30' } as any);
+
+      expect(markUsed).toHaveBeenCalledWith(77);
+      expect(inserts[0]).toEqual(expect.objectContaining({ discount_cents: 3000, reward_code_id: 77, promotion_id: 77 }));
+    });
+
     it('keeps the tagged-link source of an online booking, and drops a malformed one', async () => {
       const repos: Record<string, unknown> = {
         [DailyHours.name]: { findOne: jest.fn().mockResolvedValue({ date: '2099-01-01', is_closed: false }) },

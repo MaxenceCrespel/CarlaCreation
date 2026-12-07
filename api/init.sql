@@ -184,6 +184,7 @@ CREATE TABLE
         active BOOLEAN NOT NULL DEFAULT true,
         client_id INTEGER,
         used_at TIMESTAMPTZ,
+        single_use BOOLEAN NOT NULL DEFAULT false,
         discount_cents INTEGER,
         expires_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -443,7 +444,8 @@ VALUES
     (1787100000000, 'AddClientFirstAndLastName1787100000000'),
     (1787300000000, 'AddReservationRewardCode1787300000000'),
     (1787400000000, 'AddClientMessages1787400000000'),
-    (1787500000000, 'AddTrafficCampaign1787500000000');
+    (1787500000000, 'AddTrafficCampaign1787500000000'),
+    (1787600000000, 'AddPromotionSingleUse1787600000000');
 
 -- Admin account — username "carla", password "Carla0303!" (bcrypt, cost 12).
 -- Change this password after first login in a real deployment.
