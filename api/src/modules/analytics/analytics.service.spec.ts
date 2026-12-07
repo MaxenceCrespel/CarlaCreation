@@ -196,4 +196,45 @@ describe('AnalyticsService', () => {
     expect(stats.chart.unit).toBe('semaine');
     expect(stats.chart.counts).toHaveLength(13);
   });
+  it('dates each chart bar with calendar days ending today', async () => {
+    dataSource.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    const stats = await service.getStats('w1');
+
+    const today = new Date();
+    const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    expect(stats.chart.buckets).toHaveLength(7);
+    expect(stats.chart.buckets[6]).toEqual({ from: key(today), to: key(today) });
+    const sixDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+    expect(stats.chart.buckets[0].from).toBe(key(sixDaysAgo));
+  });
+
+  it('groups the 3-month chart into 13 weeks of 7 days', async () => {
+    dataSource.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    const stats = await service.getStats('m3');
+
+    const [y1, m1, d1] = stats.chart.buckets[0].from.split('-').map(Number);
+    const [y2, m2, d2] = stats.chart.buckets[0].to.split('-').map(Number);
+    expect((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000).toBe(6);
+  });
+
+  it('restricts the figures to the chosen day but keeps the whole period in the chart', async () => {
+    const day = new Date(2026, 11, 3, 15, 0);
+    const periodRows = [
+      { path: '/', visitor_id: 'a', source: 'direct', device: 'mobile', campaign: null, created_at: new Date() },
+      { path: '/', visitor_id: 'b', source: 'search', device: 'desktop', campaign: null, created_at: day },
+    ];
+    const dayRows = [{ path: '/services', visitor_id: 'b', source: 'search', device: 'desktop', campaign: null, created_at: day }];
+    dataSource.query.mockResolvedValueOnce(periodRows).mockResolvedValueOnce(dayRows).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    const stats = await service.getStats('m1', { from: '2026-12-03', to: '2026-12-03' });
+
+    expect(stats.range).toEqual({ from: '2026-12-03', to: '2026-12-03' });
+    expect(stats.kpis.uniqueVisitors).toBe(1);
+    expect(stats.topPages).toEqual([{ path: '/services', label: 'Prestations', count: 1 }]);
+    const [, from, to] = dataSource.query.mock.calls[1][1] ? [null, ...dataSource.query.mock.calls[1][1]] : [];
+    expect(new Date(from).getTime()).toBe(new Date(2026, 11, 3).getTime());
+    expect(new Date(to).getTime()).toBeLessThanOrEqual(new Date(2026, 11, 4).getTime());
+  });
 });

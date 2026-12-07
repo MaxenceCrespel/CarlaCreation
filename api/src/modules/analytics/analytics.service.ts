@@ -6,7 +6,8 @@ import type { DeviceType, TrafficSource } from '../../database/entities/page-vie
 
 export type VisitorPeriod = 'w1' | 'm1' | 'm3';
 
-const PERIOD_DAYS: Record<VisitorPeriod, number> = { w1: 7, m1: 30, m3: 90 };
+// Jours calendaires couverts, aujourd'hui compris (3 mois = 13 semaines pleines).
+const PERIOD_DAYS: Record<VisitorPeriod, number> = { w1: 7, m1: 30, m3: 91 };
 const PERIOD_LABELS: Record<VisitorPeriod, string> = {
   w1: '7 derniers jours',
   m1: '30 derniers jours',
@@ -19,6 +20,8 @@ const PATH_LABELS: Record<string, string> = {
   '/gallery': 'Galerie',
   '/booking': 'Réservation',
   '/contact': 'Contact',
+  '/coiffeuse-a-domicile': 'Coiffeuse à domicile',
+  '/a-propos': 'À propos',
   '/mon-rendez-vous': 'Gestion de rendez-vous',
 };
 
@@ -103,6 +106,26 @@ function localDayKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// Minuit local du jour `d` décalé de `offset` jours (sans souci de changement d'heure).
+function localMidnight(d: Date, offset = 0): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset);
+}
+
+function parseDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+// Nombre de jours calendaires entre deux dates locales.
+function dayDiff(start: Date, d: Date): number {
+  return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86_400_000);
+}
+
+export interface DayRange {
+  from: string; // YYYY-MM-DD, inclus
+  to: string; // YYYY-MM-DD, inclus
+}
+
 interface RawRow {
   path: string;
   visitor_id: string;
@@ -124,27 +147,44 @@ export class AnalyticsService {
     await this.pageViewRepo.save(view);
   }
 
-  async getStats(period: VisitorPeriod) {
+  // Le graphique couvre toujours la période ; les chiffres (tuiles, pages,
+  // sources, liens, appareils) portent sur `range` quand un jour ou une
+  // semaine du graphique est choisi, sinon sur toute la période.
+  async getStats(period: VisitorPeriod, range?: DayRange) {
     if (!PERIOD_DAYS[period]) {
       throw new BadRequestException('Période invalide.');
     }
     const days = PERIOD_DAYS[period];
-    const to = new Date();
-    const from = new Date(to.getTime() - days * 86_400_000);
-    const prevTo = from;
-    const prevFrom = new Date(from.getTime() - days * 86_400_000);
+    const now = new Date();
+    const periodFrom = localMidnight(now, -(days - 1));
 
-    const [currentRows, previousRows, bookingsBySource] = await Promise.all([
-      this.fetchRows(from, to),
+    let from = periodFrom;
+    let to = now;
+    let prevFrom = localMidnight(periodFrom, -days);
+    let prevTo = new Date(now.getTime() - days * 86_400_000);
+    if (range) {
+      const start = parseDayKey(range.from);
+      const length = dayDiff(start, parseDayKey(range.to)) + 1;
+      from = start;
+      to = localMidnight(start, length);
+      if (to > now) to = now;
+      prevFrom = localMidnight(start, -length);
+      prevTo = start;
+    }
+
+    const [periodRows, currentRows, previousRows, bookingsBySource] = await Promise.all([
+      this.fetchRows(periodFrom, now),
+      range ? this.fetchRows(from, to) : Promise.resolve(null),
       this.fetchRows(prevFrom, prevTo),
       this.fetchBookingsBySource(from, to),
     ]);
 
-    const current = this.aggregate(currentRows);
+    const current = this.aggregate(currentRows ?? periodRows);
     const previous = this.aggregate(previousRows);
 
     return {
-      period: { key: period, label: PERIOD_LABELS[period], from: from.toISOString(), to: to.toISOString() },
+      period: { key: period, label: PERIOD_LABELS[period], from: periodFrom.toISOString(), to: now.toISOString() },
+      range: range ?? null,
       kpis: {
         uniqueVisitors: current.uniqueVisitors,
         uniqueVisitorsDeltaPct: pctChange(current.uniqueVisitors, previous.uniqueVisitors),
@@ -157,7 +197,7 @@ export class AnalyticsService {
             ? round1(current.bounceRatePercent - previous.bounceRatePercent)
             : null,
       },
-      chart: this.buildChart(currentRows, period, to),
+      chart: this.buildChart(periodRows, period, periodFrom),
       topPages: current.topPages,
       sources: current.sources,
       devices: current.devices,
@@ -245,41 +285,29 @@ export class AnalyticsService {
     };
   }
 
-  // Chart counts visits (sessions), not raw page views — "Pages vues" above
-  // already covers the raw count. Buckets are trailing 24h/7-day windows
-  // ending "now", not calendar-aligned — simpler, and the exact edge of a
-  // bucket doesn't matter for a trend chart.
-  private buildChart(rows: RawRow[], period: VisitorPeriod, to: Date) {
-    const sessionFirstSeen = new Map<string, Date>();
+  // Le graphique compte des visites (pas des pages vues), par jour
+  // calendaire (ou par semaine de 7 jours sur 3 mois), du plus ancien à
+  // aujourd'hui. Chaque barre donne ses dates pour pouvoir filtrer dessus.
+  private buildChart(rows: RawRow[], period: VisitorPeriod, start: Date) {
+    const sessionDays = new Set<string>();
+    const firstSeen: Date[] = [];
     for (const r of rows) {
       const created = new Date(r.created_at);
       const key = `${r.visitor_id}|${localDayKey(created)}`;
-      const existing = sessionFirstSeen.get(key);
-      if (!existing || created < existing) sessionFirstSeen.set(key, created);
-    }
-
-    if (period === 'm3') {
-      const weeks = 13;
-      const msPerWeek = 7 * 86_400_000;
-      const rangeStart = new Date(to.getTime() - weeks * msPerWeek);
-      const counts = new Array(weeks).fill(0);
-      for (const created of sessionFirstSeen.values()) {
-        // Clamp into the last bucket: `to` is "now", and a session recorded
-        // in the same millisecond as `to` would otherwise land exactly one
-        // bucket past the end (idx === weeks) and get silently dropped.
-        const idx = Math.min(weeks - 1, Math.floor((created.getTime() - rangeStart.getTime()) / msPerWeek));
-        if (idx >= 0) counts[idx] += 1;
+      if (!sessionDays.has(key)) {
+        sessionDays.add(key);
+        firstSeen.push(created);
       }
-      return { unit: 'semaine' as const, counts };
     }
 
-    const days = PERIOD_DAYS[period];
-    const rangeStart = new Date(to.getTime() - days * 86_400_000);
-    const counts = new Array(days).fill(0);
-    for (const created of sessionFirstSeen.values()) {
-      const idx = Math.min(days - 1, Math.floor((created.getTime() - rangeStart.getTime()) / 86_400_000));
-      if (idx >= 0) counts[idx] += 1;
+    const step = period === 'm3' ? 7 : 1;
+    const size = PERIOD_DAYS[period] / step;
+    const counts = new Array(size).fill(0);
+    for (const created of firstSeen) {
+      const idx = Math.floor(dayDiff(start, created) / step);
+      if (idx >= 0 && idx < size) counts[idx] += 1;
     }
-    return { unit: 'jour' as const, counts };
+    const buckets = counts.map((_, i) => ({ from: localDayKey(localMidnight(start, i * step)), to: localDayKey(localMidnight(start, i * step + step - 1)) }));
+    return { unit: period === 'm3' ? ('semaine' as const) : ('jour' as const), counts, buckets };
   }
 }
