@@ -201,7 +201,6 @@ function CategoriesSheet({ categories, setCategories, onClose }) {
 
   return (
     <Sheet title="Catégories" onClose={onClose} right={{ label: 'OK', onClick: onClose }} tall>
-      <p className="m-hint">L'ordre ici est celui du site et du formulaire de réservation. Touchez un nom pour le renommer.</p>
       <div className="m-card m-list">
         {tree.map((cat) => {
           const siblings = tree.filter((c) => (c.parent_id ?? null) === (cat.parent_id ?? null));
@@ -293,7 +292,7 @@ export default function PrestationsScreen({ onBack }) {
       </TopBar>
       {error && <ErrorText>{error}</ErrorText>}
       {!error && !services && <Loading />}
-      {services && roots.length === 0 && <Empty>Créez d'abord une catégorie (bouton « Catégories »).</Empty>}
+      {services && roots.length === 0 && <Empty>Aucune catégorie.</Empty>}
       {groups.map(({ cat, items }) =>
         items.length === 0 && cat.depth === 0 && subs.length > 0 ? null : (
           <section key={cat.id} className="m-section">

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../../api/client';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { useToast } from '../../../context/ToastContext';
-import { Badge, Chips, ErrorText, Loading, Sheet, Switch, TopBar } from './ui';
-import { capitalize, DAY_NAMES, DAY_SHORT, formatDayLong, MONTH_SHORT, parseDate, plural, rangesLabel, STATUS_TONE, toMinutes, todayStr } from './helpers';
+import { Badge, Chips, ErrorText, Loading, Switch, TopBar } from './ui';
+import { capitalize, DAY_SHORT, formatDayLong, MONTH_SHORT, parseDate, STATUS_TONE, toMinutes, todayStr } from './helpers';
 import { STATUS_LABELS } from '../reservationUtils';
 
 const MAX_RANGES = 6;
@@ -40,79 +40,6 @@ function chipLabel(day) {
   return `${Number(day.ranges[0].openTime.slice(0, 2))}h–${Number(day.ranges[day.ranges.length - 1].closeTime.slice(0, 2))}h`;
 }
 
-// Applique les horaires du jour choisi à plusieurs autres jours d'un coup
-// (raccourcis « tous les mercredis », « du lundi au samedi »…).
-function CopySheet({ source, editor, days, reservations, onClose, onApply }) {
-  const [selected, setSelected] = useState({});
-  const [applying, setApplying] = useState(false);
-  const others = days.filter((d) => d.date !== source.date);
-  const sourceDow = parseDate(source.date).getDay();
-  const count = Object.values(selected).filter(Boolean).length;
-  const summary = editor.open ? rangesLabel(editor.ranges) : 'Fermé';
-
-  const pick = (dates) => setSelected(Object.fromEntries(dates.map((d) => [d, true])));
-
-  async function apply() {
-    setApplying(true);
-    await onApply(Object.keys(selected).filter((d) => selected[d]));
-    setApplying(false);
-  }
-
-  return (
-    <Sheet
-      title="Appliquer à d'autres jours"
-      onClose={onClose}
-      left={{ label: 'Annuler', onClick: onClose }}
-      tall
-      footer={
-        <>
-          <p className="m-hint">Les horaires des jours cochés sont remplacés. Les rendez-vous déjà pris ne sont pas modifiés.</p>
-          <button type="button" className="m-btn m-btn-primary m-btn-block" disabled={!count || applying} onClick={apply}>
-            {applying ? 'Application…' : count ? `Appliquer à ${plural(count, 'jour', 'jours')}` : 'Cochez au moins un jour'}
-          </button>
-        </>
-      }
-    >
-      <div className="m-recap">
-        <span className="m-muted">Horaires du {formatDayLong(source.date).toLowerCase()}</span>
-        <strong>{summary}</strong>
-      </div>
-      <div className="m-chips">
-        <button type="button" className="m-chip" onClick={() => pick(others.filter((d) => parseDate(d.date).getDay() === sourceDow).map((d) => d.date))}>
-          Tous les {DAY_NAMES[sourceDow].toLowerCase()}s
-        </button>
-        <button type="button" className="m-chip" onClick={() => pick(others.filter((d) => parseDate(d.date).getDay() !== 0).slice(0, 13).map((d) => d.date))}>
-          Les 2 prochaines semaines (hors dimanche)
-        </button>
-        <button type="button" className="m-chip" onClick={() => pick([])}>Tout décocher</button>
-      </div>
-      <div className="m-card m-list">
-        {others.map((d) => {
-          const on = Boolean(selected[d.date]);
-          const n = (reservations ?? []).filter((r) => r.reservation_date === d.date && (r.status === 'pending' || r.status === 'confirmed')).length;
-          return (
-            <button
-              key={d.date}
-              type="button"
-              role="checkbox"
-              aria-checked={on}
-              className="m-list-item m-check-row"
-              onClick={() => setSelected((s) => ({ ...s, [d.date]: !s[d.date] }))}
-            >
-              <span className={`m-checkbox ${on ? 'is-on' : ''}`} aria-hidden="true">{on ? '✓' : ''}</span>
-              <span className="m-grow">
-                <strong>{capitalize(formatDayLong(d.date))}</strong>
-                <span className="m-muted">Actuellement : {d.isSet && !d.isClosed && d.ranges.length ? rangesLabel(d.ranges) : 'fermé'}</span>
-              </span>
-              {n > 0 && <Badge tone="wait">{plural(n, 'rdv', 'rdv')}</Badge>}
-            </button>
-          );
-        })}
-      </div>
-    </Sheet>
-  );
-}
-
 // Ouverture des journées une par une (il n'y a pas d'horaire récurrent :
 // un jour reste fermé tant qu'il n'a pas été ouvert ici).
 export default function DispoScreen({ onBack, reservations }) {
@@ -123,7 +50,6 @@ export default function DispoScreen({ onBack, reservations }) {
   const [selectedDate, setSelectedDate] = useState(null);
   const [editor, setEditor] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [copyOpen, setCopyOpen] = useState(false);
   const [filter, setFilter] = useState('all');
 
   function load() {
@@ -192,27 +118,6 @@ export default function DispoScreen({ onBack, reservations }) {
     }
   }
 
-  async function applyTo(dates) {
-    const problem = validate(editor);
-    if (problem) {
-      showToast(problem, 'error');
-      return;
-    }
-    if (dirty && !(await save())) return;
-    const payload = payloadFrom(editor);
-    const failed = [];
-    for (const date of dates) {
-      try {
-        await apiFetch(`/admin/settings/daily-hours/${date}`, { method: 'PUT', body: payload });
-        applyLocal(date, payload);
-      } catch {
-        failed.push(date);
-      }
-    }
-    setCopyOpen(false);
-    if (failed.length) showToast(`Impossible de modifier ${plural(failed.length, 'jour', 'jours')}.`, 'error');
-    else showToast(`Horaires appliqués à ${plural(dates.length, 'jour', 'jours')}.`, 'success');
-  }
 
   const updateRange = (key, patch) => setEditor((e) => ({ ...e, ranges: e.ranges.map((r) => (r.key === key ? { ...r, ...patch } : r)) }));
   const removeRange = (key) => setEditor((e) => ({ ...e, ranges: e.ranges.length > 1 ? e.ranges.filter((r) => r.key !== key) : e.ranges }));
@@ -237,7 +142,6 @@ export default function DispoScreen({ onBack, reservations }) {
       <TopBar
         title="Disponibilités"
         back={{ label: 'Plus', onClick: onBack }}
-        subtitle="Ouvrez chaque journée : les créneaux proposés en ligne en découlent. Un jour non ouvert reste fermé."
       />
 
       {error && <ErrorText>{error}</ErrorText>}
@@ -282,13 +186,13 @@ export default function DispoScreen({ onBack, reservations }) {
                 <span>
                   <strong className="m-block m-day-editor-title">{capitalize(formatDayLong(day.date))}</strong>
                   <span className="m-muted">
-                    {!day.isSet ? 'Non défini (fermé par défaut)' : editor.open ? 'Ouverte aux réservations' : 'Fermée'}
+                    {editor.open ? 'Ouverte' : 'Fermée'}
                   </span>
                 </span>
                 <Switch checked={editor.open} label="Journée ouverte" onChange={(open) => setEditor((e) => ({ ...e, open }))} />
               </div>
 
-              {editor.open ? (
+              {editor.open && (
                 <>
                   {editor.ranges.map((r, i) => (
                     <div key={r.key} className="m-range">
@@ -306,11 +210,9 @@ export default function DispoScreen({ onBack, reservations }) {
                     </div>
                   ))}
                   {editor.ranges.length < MAX_RANGES && (
-                    <button type="button" className="m-btn m-btn-block" onClick={addRange}>+ Ajouter une plage (pause déjeuner…)</button>
+                    <button type="button" className="m-btn m-btn-block" onClick={addRange}>+ Ajouter une plage</button>
                   )}
                 </>
-              ) : (
-                <p className="m-muted">Aucun créneau ne sera proposé aux clientes ce jour-là.</p>
               )}
               {day.isSet && (
                 <button type="button" className="m-link m-link-sm m-link-muted" onClick={reset}>Réinitialiser ce jour</button>
@@ -318,15 +220,6 @@ export default function DispoScreen({ onBack, reservations }) {
             </section>
           )}
 
-          {day && editor && (
-            <button type="button" className="m-card m-copy-card" onClick={() => setCopyOpen(true)}>
-              <span className="m-copy-icon" aria-hidden="true">⧉</span>
-              <span className="m-grow">
-                <strong className="m-block">Appliquer « {editor.open ? rangesLabel(editor.ranges) : 'Fermé'} » à d'autres jours</strong>
-                <span className="m-muted">Pour ne pas ressaisir les mêmes horaires jour par jour</span>
-              </span>
-            </button>
-          )}
 
           {day && (
             <section className="m-section">
@@ -345,7 +238,7 @@ export default function DispoScreen({ onBack, reservations }) {
                 </div>
               )}
               {dayRdv.length > 0 && !editor?.open && (
-                <p className="m-warning">Fermer ce jour n'annule pas ses rendez-vous : prévenez les clientes concernées.</p>
+                <p className="m-warning">Fermer ce jour n'annule pas ses rendez-vous : prévenez les clients concernés.</p>
               )}
             </section>
           )}
@@ -359,16 +252,6 @@ export default function DispoScreen({ onBack, reservations }) {
         </div>
       )}
 
-      {copyOpen && day && editor && (
-        <CopySheet
-          source={day}
-          editor={editor}
-          days={days}
-          reservations={reservations}
-          onClose={() => setCopyOpen(false)}
-          onApply={applyTo}
-        />
-      )}
     </div>
   );
 }

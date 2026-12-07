@@ -52,7 +52,7 @@ function LoyaltyCard({ loyalty, hasAccount, referralCode }) {
       {best && (
         <p className="m-recap m-small">
           {hasAccount
-            ? `Elle peut échanger ${best.points} pts contre ${formatPrice(best.amountCents)} depuis son espace cliente.`
+            ? `${best.points} pts échangeables contre ${formatPrice(best.amountCents)} depuis son espace client.`
             : `${best.points} pts échangeables contre ${formatPrice(best.amountCents)} — il lui faut un compte en ligne pour faire l'échange.`}
         </p>
       )}
@@ -74,7 +74,7 @@ function LoyaltyCard({ loyalty, hasAccount, referralCode }) {
           )}
         </div>
       ) : (
-        <p className="m-muted m-small">Aucun point pour l'instant : 1 point par tranche de 4 € quand un rendez-vous passe en « terminé ».</p>
+        <p className="m-muted m-small">Aucun point pour l'instant.</p>
       )}
     </section>
   );
@@ -151,7 +151,7 @@ export default function FicheScreen({ clientId, onBack, rdv, go }) {
   return (
     <div className="m-screen">
       <TopBar
-        back={{ label: 'Clientes', onClick: onBack }}
+        back={{ label: 'Clients', onClick: onBack }}
         action={dirty ? { label: saving ? 'Enregistrement…' : 'Enregistrer', onClick: save, disabled: saving } : null}
       />
 
@@ -163,8 +163,12 @@ export default function FicheScreen({ clientId, onBack, rdv, go }) {
           <div className="m-fiche-head">
             <span className="m-avatar m-avatar-lg" aria-hidden="true">{initials(detail.name)}</span>
             <h1 className="m-title">{detail.name}</h1>
+            <div className="m-badges">
+              {detail.hasAccount ? <Badge tone="ok">Compte en ligne</Badge> : <Badge tone="neutral">Pas de compte en ligne</Badge>}
+            </div>
             <p className="m-muted">
-              {detail.history.length} rendez-vous{detail.loyalty ? ` · ${detail.loyalty.points} pts` : ''} · {detail.hasAccount ? 'compte en ligne' : 'pas de compte en ligne'}
+              {detail.history.length} rendez-vous{detail.loyalty ? ` · ${detail.loyalty.points} pts` : ''}
+              {detail.hasAccount && detail.last_login_at ? ` · dernière connexion ${new Date(detail.last_login_at).toLocaleDateString('fr-FR')}` : ''}
             </p>
             <div className="m-actions-row">
               {detail.phone && <a className="m-action" href={telHref(detail.phone)}><Icon name="phone" />Appeler</a>}
@@ -249,7 +253,6 @@ export default function FicheScreen({ clientId, onBack, rdv, go }) {
                   ))}
                 </div>
               )}
-              <p className="m-hint">Factures retrouvées par le nom de la cliente. Touchez une facture pour ouvrir le PDF.</p>
             </section>
           )}
         </>

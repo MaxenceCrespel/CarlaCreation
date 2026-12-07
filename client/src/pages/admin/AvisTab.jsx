@@ -92,10 +92,6 @@ export default function AvisTab() {
   return (
     <div className="card">
       <h2>Avis clients</h2>
-      <p className="section-lead">
-        Les avis soumis par les client·e·s restent « en attente » et n'apparaissent pas sur le site tant qu'ils ne
-        sont pas approuvés. La note moyenne affichée sur l'accueil ne prend en compte que les avis approuvés.
-      </p>
 
       <div className="admin-filter-row" role="tablist" aria-label="Filtrer les avis">
         {FILTERS.map((f) => (

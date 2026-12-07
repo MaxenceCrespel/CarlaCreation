@@ -108,7 +108,7 @@ function DayView({ day, setDay, events, hours, rdv }) {
         <p className="m-day-hours">Ouvert {rangesLabel(ranges)}</p>
       )}
       {hours && (hours.isClosed || ranges.length === 0) && (
-        <p className="m-day-closed">Journée fermée aux réservations en ligne</p>
+        <p className="m-day-closed">Journée fermée</p>
       )}
       <div className="m-timeline" style={{ height: (endH - startH) * HOUR_PX }}>
         {ranges.map((r) => (
@@ -160,7 +160,6 @@ function DayView({ day, setDay, events, hours, rdv }) {
           );
         })}
       </div>
-      <p className="m-hint">Touchez une heure libre pour créer un rendez-vous. Glissez à gauche ou à droite pour changer de jour.</p>
     </div>
   );
 }

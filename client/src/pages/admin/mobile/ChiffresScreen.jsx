@@ -16,7 +16,7 @@ const EXPLAIN = {
   reservations: ['Réservations', 'Le nombre de rendez-vous du mois.', ''],
   basket: ['Panier moyen', 'Ce que rapporte un rendez-vous en moyenne.', 'CA généré + à venir ÷ nombre de réservations confirmées.'],
   newRequests: ['Nouvelles demandes', 'Les demandes de rendez-vous reçues pendant le mois, quelle que soit la date du rendez-vous.', ''],
-  cancellation: ["Taux d'annulation / refus", 'La part des demandes du mois annulées par la cliente ou refusées.', "Sur l'ensemble des demandes de la période."],
+  cancellation: ["Taux d'annulation / refus", 'La part des demandes du mois annulées par le client ou refusées.', "Sur l'ensemble des demandes de la période."],
   fill: ['Taux de remplissage', "La part de vos heures d'ouverture occupées par des rendez-vous.", 'Heures de rendez-vous ÷ heures ouvertes (réglées dans Disponibilités).'],
   perHour: ['CA moyen par heure', 'Ce que vous gagnez en moyenne pour une heure de travail réservée.', 'CA généré + à venir ÷ heures réellement réservées.'],
   projected: ["Si l'agenda était plein", "Ce que vous gagneriez si toutes vos heures d'ouverture étaient réservées, au même tarif moyen.", 'CA moyen par heure × heures ouvertes.'],

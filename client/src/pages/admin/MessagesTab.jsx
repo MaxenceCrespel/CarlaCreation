@@ -55,9 +55,6 @@ export default function MessagesTab() {
   return (
     <div className="card">
       <h2>Messages de contact</h2>
-      <p className="section-lead">
-        Les messages envoyés depuis le formulaire de contact du site apparaissent ici.
-      </p>
 
       <div className="admin-filter-row" role="tablist" aria-label="Filtrer les messages">
         {FILTERS.map((f) => (

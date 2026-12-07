@@ -1,5 +1,5 @@
 import { formatPrice } from '../../../utils/format';
-import { mapsUrl, reservationAlerts, reservationTotalCents, STATUS_LABELS, wazeUrl } from '../reservationUtils';
+import { bundlePending, mapsUrl, reservationAlerts, reservationTotalCents, STATUS_LABELS, wazeUrl } from '../reservationUtils';
 import { Badge, Empty, ErrorText, Icon, Loading } from './ui';
 import { addDays, capitalize, formatDayLong, plural, relativeDay, STATUS_TONE, telHref, todayStr } from './helpers';
 
@@ -74,15 +74,22 @@ export default function TodayScreen({ rdv, counts, go, openAgendaDay }) {
       {rdv.list && pending.length > 0 && (
         <section className="m-section m-pending" aria-labelledby="m-pending-title">
           <h2 id="m-pending-title" className="m-section-title">{plural(pending.length, 'demande', 'demandes')} à valider</h2>
-          {pending.map((r) => (
-            <div key={r.id} className="m-pending-card">
-              <button type="button" className="m-plain" onClick={() => rdv.open(r.id)}>
-                <strong>{r.client_name}</strong>
-                <span className="m-muted">{relativeDay(r.reservation_date)} · {r.start_time} · {r.service_name}{r.at_client_home ? ' · domicile' : ''}</span>
-              </button>
+          {bundlePending(pending, list).map(({ key, groupId, rows }) => (
+            <div key={key} className="m-pending-card">
+              {groupId && <Badge tone="info">Groupe · {rows.length} personnes</Badge>}
+              {rows.map((r) => (
+                <button key={r.id} type="button" className="m-plain" onClick={() => rdv.open(r.id)}>
+                  <strong>{r.client_name}</strong>
+                  <span className="m-muted">{relativeDay(r.reservation_date)} · {r.start_time} · {r.service_name}{r.at_client_home ? ' · domicile' : ''}</span>
+                </button>
+              ))}
               <div className="m-row-actions">
-                <button type="button" className="m-btn m-btn-ok" onClick={() => rdv.accept(r.id)}>Accepter</button>
-                <button type="button" className="m-btn m-btn-danger" onClick={() => rdv.refuse(r.id)}>Refuser</button>
+                <button type="button" className="m-btn m-btn-ok" onClick={() => (groupId ? rdv.acceptGroup(groupId) : rdv.accept(rows[0].id))}>
+                  {groupId ? 'Tout accepter' : 'Accepter'}
+                </button>
+                <button type="button" className="m-btn m-btn-danger" onClick={() => (groupId ? rdv.refuseGroup(groupId) : rdv.refuse(rows[0].id))}>
+                  {groupId ? 'Tout refuser' : 'Refuser'}
+                </button>
               </div>
             </div>
           ))}

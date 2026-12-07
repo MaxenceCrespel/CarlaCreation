@@ -246,7 +246,6 @@ function OverlapConfirmModal({ overlaps, busy, onConfirm, onCancel }) {
             </li>
           ))}
         </ul>
-        <p className="form-hint">Utile par exemple pour caser une coupe pendant le temps de pose d'une couleur.</p>
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onCancel} disabled={busy}>Modifier le créneau</button>
           <button type="button" className="btn btn-primary" onClick={onConfirm} disabled={busy}>
@@ -384,10 +383,6 @@ export function AddReservationForm({ onCreated, onCancel, initial }) {
   return (
     <form className="card manual-reservation-form" noValidate onSubmit={handleSubmit}>
       <h2>Ajouter une réservation manuellement</h2>
-      <p className="section-lead">
-        Pour enregistrer un rendez-vous pris par téléphone ou en personne. Le créneau est vérifié pour éviter
-        tout chevauchement, mais les horaires du jour ne sont pas imposés (utile pour un ajout rétroactif).
-      </p>
 
       <fieldset className="mrf-section">
         <legend>Quand</legend>
@@ -404,7 +399,7 @@ export function AddReservationForm({ onCreated, onCancel, initial }) {
       </fieldset>
 
       <fieldset className="mrf-section">
-        <legend>Cliente</legend>
+        <legend>Client</legend>
         <div className="form-row">
           <label htmlFor="manual-name">Prénom et nom</label>
           <ClientNameAutocomplete id="manual-name" value={form.clientName} onChange={update('clientName')} onPick={pickSuggestedClient} />
@@ -497,9 +492,6 @@ export function AddReservationForm({ onCreated, onCancel, initial }) {
         <button type="button" className="btn btn-outline add-guest-btn" onClick={addGuest}>
           + Ajouter une personne
         </button>
-        {guests.length === 0 && (
-          <p className="form-hint">Rendez-vous groupé (ex : mère et fille) : les personnes sont enchaînées à la suite.</p>
-        )}
       </fieldset>
 
       <details className="mrf-more">
@@ -1184,7 +1176,7 @@ export default function ReservationsTab() {
     if (
       !(await confirm({
         title: 'Refuser cette réservation ?',
-        message: "La cliente en sera informée par email. Si elle a payé en ligne, l'autorisation sur sa carte est annulée (aucun débit).",
+        message: "Le client en sera informé par email. En cas de paiement en ligne, l'autorisation sur sa carte est annulée (aucun débit).",
         confirmLabel: 'Refuser',
       }))
     ) {
@@ -1230,11 +1222,21 @@ export default function ReservationsTab() {
     }
   }
 
+  async function acceptGroup(groupId) {
+    try {
+      const res = await apiFetch(`/reservations/group/${groupId}/status`, { method: 'PATCH', body: { status: 'confirmed' } });
+      setReservations((rows) => rows.map((r) => (r.group_id === groupId ? { ...r, status: 'confirmed' } : r)));
+      showToast(res?.paymentWarning || 'Groupe confirmé.', res?.paymentWarning ? 'error' : 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   async function refuseGroup(groupId) {
     if (
       !(await confirm({
         title: 'Refuser tout ce rendez-vous ?',
-        message: 'Toutes les personnes du rendez-vous groupé sont refusées et la cliente en est informée par email.',
+        message: 'Toutes les personnes du rendez-vous groupé sont refusées et le client en est informé par email.',
         confirmLabel: 'Tout refuser',
       }))
     ) {
@@ -1431,6 +1433,9 @@ export default function ReservationsTab() {
                           <div className="group-header">
                             <span className="group-badge">Rendez-vous groupé · {group.rows.length} personnes</span>
                             <div className="group-actions">
+                              {group.rows.every((r) => r.status === 'pending') && (
+                                <button type="button" onClick={() => acceptGroup(group.groupId)}>Accepter le groupe</button>
+                              )}
                               <button type="button" onClick={() => refuseGroup(group.groupId)}>Refuser le groupe</button>
                               <button type="button" className="danger" onClick={() => setDeleteTarget({ kind: 'group', groupId: group.groupId, count: group.rows.length })}>Supprimer le groupe</button>
                             </div>

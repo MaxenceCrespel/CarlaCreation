@@ -114,10 +114,6 @@ function PromoSheet({ promotion, onClose, onSaved, onDeleted }) {
             <label htmlFor="m-promo-expires">Valable jusqu'au (facultatif)</label>
             <input id="m-promo-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
           </div>
-          <p className="m-muted m-small">
-            Utilisable une seule fois : la personne saisit le code en réservant, le montant est déduit. Si la réservation est
-            annulée, le bon redevient utilisable. Sans code choisi, un code est généré.
-          </p>
         </>
       ) : (
       <>
@@ -136,9 +132,6 @@ function PromoSheet({ promotion, onClose, onSaved, onDeleted }) {
         <div className="m-switch-row m-field">
           <span>
             <strong className="m-block">Nécessite un code</strong>
-            <span className="m-muted m-small">
-              {requiresCode ? 'La cliente doit saisir le code exact en réservant.' : 'Sans code : la cliente choisit ce tarif dans un menu en réservant (ex : tarif étudiant).'}
-            </span>
           </span>
           <Switch checked={requiresCode} label="Nécessite un code" onChange={setRequiresCode} />
         </div>
@@ -209,10 +202,10 @@ export default function PromosScreen({ onBack }) {
 
   return (
     <div className="m-screen">
-      <TopBar title="Promotions" back={{ label: 'Plus', onClick: onBack }} subtitle="Une seule promotion par réservation." />
+      <TopBar title="Promotions" back={{ label: 'Plus', onClick: onBack }} />
       {error && <ErrorText>{error}</ErrorText>}
       {!error && !promotions && <Loading />}
-      {promotions && general.length === 0 && <Empty>Aucune promotion. Créez-en une avec le bouton +.</Empty>}
+      {promotions && general.length === 0 && <Empty>Aucune promotion.</Empty>}
       {general.length > 0 && (
         <div className="m-card m-list">
           {general.map((p) => (
@@ -232,7 +225,6 @@ export default function PromosScreen({ onBack }) {
           ))}
         </div>
       )}
-      {general.length > 0 && <p className="m-hint">Touchez une promotion pour la modifier ou la supprimer.</p>}
 
       {vouchers.length > 0 && (
         <section className="m-section">

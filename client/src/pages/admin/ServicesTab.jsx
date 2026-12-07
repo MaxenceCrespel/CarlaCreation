@@ -199,11 +199,6 @@ function CategoriesManager({ categories, setCategories }) {
 
   return (
     <div className="categories-manager">
-      <p className="section-lead">
-        Organisez vos prestations par catégorie (ex : Coiffure, Ongles, Homme…) — elles apparaissent dans cet ordre
-        sur le site et dans la réservation. Chaque catégorie peut avoir des sous-catégories (ex : "Hommes" dans
-        "Coiffure"), sur un seul niveau.
-      </p>
       <ul className="category-manage-list">
         {topLevel.map((cat, i) => {
           const children = childrenOf(cat.id);
@@ -335,7 +330,7 @@ export default function ServicesTab() {
 
   return (
     <>
-      <CollapsibleCard title="Catégories de prestations" hint="Créer, renommer, réorganiser ou ajouter des sous-catégories.">
+      <CollapsibleCard title="Catégories de prestations">
         <CategoriesManager categories={categories} setCategories={setCategories} />
       </CollapsibleCard>
 

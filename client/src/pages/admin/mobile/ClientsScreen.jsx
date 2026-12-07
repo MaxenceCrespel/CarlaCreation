@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../../api/client';
 import { useToast } from '../../../context/ToastContext';
-import { Badge, Empty, ErrorText, Icon, Loading, SearchField, Sheet, TopBar } from './ui';
+import { Badge, Chips, Empty, ErrorText, Icon, Loading, SearchField, Sheet, TopBar } from './ui';
 import { initials, plural } from './helpers';
 
 export function ClientForm({ form, setForm, idPrefix }) {
@@ -65,7 +65,7 @@ function NewClientSheet({ prefill, onClose, onCreated }) {
   );
 }
 
-// Liste des clientes : recherche (qui retrouve aussi les anciennes clientes
+// Liste des clients : recherche (qui retrouve aussi les anciens clients
 // sans fiche, via leurs réservations) et accès à chaque fiche.
 export default function ClientsScreen({ go }) {
   const [clients, setClients] = useState(null);
@@ -73,6 +73,7 @@ export default function ClientsScreen({ go }) {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [newClient, setNewClient] = useState(null);
+  const [filter, setFilter] = useState('all');
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 300);
@@ -86,20 +87,34 @@ export default function ClientsScreen({ go }) {
       .catch((err) => setError(err.message));
   }, [debounced]);
 
+  const withAccount = (clients ?? []).filter((c) => c.hasFiche && c.hasAccount);
+  const shown =
+    clients === null ? null : filter === 'account' ? withAccount : filter === 'noAccount' ? clients.filter((c) => !c.hasFiche || !c.hasAccount) : clients;
+
   return (
     <div className="m-screen">
-      <TopBar title="Clientes" action={{ label: '+ Fiche', onClick: () => setNewClient({}) }}>
-        <SearchField id="m-client-search" label="Rechercher une cliente" placeholder="Nom ou téléphone…" value={search} onChange={setSearch} />
+      <TopBar title="Clients" action={{ label: '+ Fiche', onClick: () => setNewClient({}) }}>
+        <SearchField id="m-client-search" label="Rechercher un client" placeholder="Nom ou téléphone…" value={search} onChange={setSearch} />
       </TopBar>
+      <Chips
+        label="Filtrer les clients"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: 'all', label: 'Tous' },
+          { value: 'account', label: 'Compte en ligne', count: clients ? withAccount.length : null },
+          { value: 'noAccount', label: 'Sans compte' },
+        ]}
+      />
 
       {error && <ErrorText>{error}</ErrorText>}
       {!error && clients === null && <Loading />}
-      {!error && clients !== null && clients.length === 0 && (
-        <Empty>{debounced ? 'Aucun résultat pour cette recherche.' : 'Aucune fiche pour le moment.'}</Empty>
+      {!error && shown !== null && shown.length === 0 && (
+        <Empty>{debounced ? 'Aucun résultat pour cette recherche.' : 'Aucune fiche ici.'}</Empty>
       )}
-      {!error && clients !== null && clients.length > 0 && (
+      {!error && shown !== null && shown.length > 0 && (
         <div className="m-card m-list">
-          {clients.map((c) =>
+          {shown.map((c) =>
             c.hasFiche ? (
               <button key={c.id} type="button" className="m-list-item m-client-row" onClick={() => go(`clients/${c.id}`)}>
                 <span className="m-avatar" aria-hidden="true">{initials(c.name)}</span>
@@ -108,9 +123,9 @@ export default function ClientsScreen({ go }) {
                   <span className="m-muted m-ellipsis">
                     {c.reservationCount ? plural(c.reservationCount, 'rendez-vous', 'rendez-vous') : 'Aucun rendez-vous lié'}
                     {c.phone ? ` · ${c.phone}` : ''}
-                    {c.hasAccount ? ' · compte en ligne' : ''}
                   </span>
                 </span>
+                {c.hasAccount && <Badge tone="ok">Compte en ligne</Badge>}
                 <Icon name="next" size={18} />
               </button>
             ) : (

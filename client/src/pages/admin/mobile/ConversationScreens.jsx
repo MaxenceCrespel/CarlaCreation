@@ -23,7 +23,7 @@ export function ConversationList({ go }) {
   return (
     <>
       {rows.length === 0 ? (
-        <Empty>Aucune conversation pour le moment. Les clientes qui ont un compte peuvent vous écrire depuis « Mon compte ».</Empty>
+        <Empty>Aucune conversation.</Empty>
       ) : (
         <div className="m-card m-list">
           {rows.map((c) => (
@@ -43,7 +43,6 @@ export function ConversationList({ go }) {
           ))}
         </div>
       )}
-      <p className="m-hint">Pour écrire la première à une cliente, ouvrez sa fiche puis « Message ».</p>
     </>
   );
 }
@@ -91,7 +90,7 @@ export function ConversationThread({ clientId, onBack, go, refreshCounts }) {
   }
 
   async function remove(message) {
-    if (!(await confirm('Supprimer ce message ? La cliente ne le verra plus.'))) return;
+    if (!(await confirm('Supprimer ce message ? Le client ne le verra plus.'))) return;
     try {
       await apiFetch(`/admin/conversations/messages/${message.id}`, { method: 'DELETE' });
       setData((d) => ({ ...d, messages: d.messages.filter((m) => m.id !== message.id) }));
@@ -129,11 +128,11 @@ export function ConversationThread({ clientId, onBack, go, refreshCounts }) {
           otherName={client.name.split(' ')[0]}
           photoUrl={(id) => `/api/admin/conversations/photo/${id}`}
           onDeleteOwn={remove}
-          emptyText={client.hasAccount ? `Écrivez le premier message à ${client.name.split(' ')[0]} : elle le recevra par email.` : ''}
+          emptyText={client.hasAccount ? `Écrivez le premier message à ${client.name.split(' ')[0]} (reçu aussi par email).` : ''}
         />
       )}
       {data && !client.hasAccount && (
-        <p className="m-warning">{client.name} n'a pas de compte en ligne : elle ne pourrait pas lire vos messages. Appelez-la ou envoyez-lui un SMS.</p>
+        <p className="m-warning">{client.name} n'a pas de compte en ligne et ne pourrait pas lire vos messages : appel ou SMS.</p>
       )}
       {data && client.hasAccount && (
         <div className="m-composer-bar">
