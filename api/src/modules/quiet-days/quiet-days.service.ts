@@ -11,18 +11,20 @@ import { getEffectiveHoursForDate } from '../settings/daily-hours.util';
 // seul rendez-vous de 10 h à 11 h sur une journée 9 h–18 h).
 export const QUIET_FILL_RATIO = 0.35;
 export const QUIET_MIN_FREE_MINUTES = 120;
-// Prévenue 2 jours avant : le temps de publier et de remplir la journée.
-export const QUIET_DAYS_AHEAD = 2;
-// Créneaux libres cités dans la notification (pour une story « places dispo »).
+// Créneaux libres cités dans la notification : le temps disponible pour
+// sortir ou créer du contenu.
 const MIN_FREE_WINDOW_MINUTES = 60;
 
+// Idées pour mettre à profit une journée calme : création de contenu et
+// prospection sur le terrain. Une par jour, à tour de rôle.
 const IDEAS = [
-  (day: string) => `publier une story « places dispo ${day} » sur Instagram`,
-  () => 'filmer une vidéo avant/après de la dernière réalisation',
-  () => "relancer une cliente qu'on n'a pas vue depuis quelques mois",
-  () => 'poster un Reel des coulisses (matériel, préparation, déplacement à domicile)',
-  () => 'partager un avis client récent en story',
-  () => 'proposer un bon de dernière minute aux abonnées (Promotions → Bon en euros)',
+  'aller déposer des cartes de visite et des flyers chez les commerçants du quartier (boulangerie, pharmacie, pressing…)',
+  'créer du contenu : filmer une vidéo avant/après ou une coiffure en cours pour Instagram',
+  'distribuer des flyers dans un quartier voisin pas encore couvert',
+  'faire une séance photo des dernières réalisations pour la galerie du site et Instagram',
+  "préparer plusieurs posts Instagram d'avance pour les jours chargés",
+  'tourner un Reel des coulisses (préparation, matériel, trajet à domicile)',
+  'laisser des cartes de visite dans les lieux de passage (salle de sport, crèche, mairie…)',
 ];
 
 export interface DayLoad {
@@ -62,8 +64,6 @@ function dayLabel(date: string): string {
 }
 
 export function quietDayMessage(load: DayLoad): { title: string; body: string } {
-  const label = dayLabel(load.date);
-  const weekday = new Date(`${load.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long' });
   const count = load.appointments.length;
   const booked =
     count === 0
@@ -73,9 +73,9 @@ export function quietDayMessage(load: DayLoad): { title: string; body: string } 
         : `${count} rendez-vous seulement`;
   const free = load.freeWindows.slice(0, 2).map((w) => `${w.start}–${w.end}`).join(', ');
   const dayOfYear = Math.floor(new Date(`${load.date}T12:00:00`).getTime() / 86_400_000);
-  const idea = IDEAS[dayOfYear % IDEAS.length](weekday);
+  const idea = IDEAS[dayOfYear % IDEAS.length];
   return {
-    title: `${label.charAt(0).toUpperCase()}${label.slice(1)} est calme`,
+    title: `Journée calme aujourd'hui (${dayLabel(load.date)})`,
     body: `${booked} sur ${formatDuration(load.openMinutes)} d'ouverture.${free ? ` Libre : ${free}.` : ''} Idée : ${idea}.`,
   };
 }
@@ -133,16 +133,13 @@ export class QuietDaysService {
     return { date, openMinutes, bookedMinutes, appointments, freeWindows };
   }
 
-  // Chaque matin à 9 h : si le surlendemain est une journée ouverte mais
-  // calme, une notification propose une idée pour la remplir (story,
-  // vidéo, relance). Une seule par journée, puisque chaque date n'est
-  // regardée qu'une fois.
-  @Cron('0 9 * * *', { timeZone: 'Europe/Paris' })
-  async notifyUpcomingQuietDay(now = new Date()): Promise<void> {
+  // Chaque matin à 8 h : si la journée est ouverte mais calme, une
+  // notification le dit et propose une façon d'occuper le temps libre
+  // (création de contenu, cartes de visite, flyers). Une seule par jour.
+  @Cron('0 8 * * *', { timeZone: 'Europe/Paris' })
+  async notifyQuietToday(now = new Date()): Promise<void> {
     try {
-      const target = new Date(now);
-      target.setDate(target.getDate() + QUIET_DAYS_AHEAD);
-      const load = await this.dayLoad(localDateString(target));
+      const load = await this.dayLoad(localDateString(now));
       if (!load || !isQuietDay(load)) return;
       await this.pushService.notifyAdmins({ ...quietDayMessage(load), url: '/admin' });
     } catch (err) {

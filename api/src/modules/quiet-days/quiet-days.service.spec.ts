@@ -66,27 +66,28 @@ describe('QuietDaysService', () => {
       appointments: [{ start: '10:00', end: '11:00' }],
       freeWindows: [{ start: '11:00', end: '18:00' }],
     });
-    expect(msg.title).toMatch(/^[A-Z][a-zé]+ 12 mars est calme$/);
+    expect(msg.title).toMatch(/^Journée calme aujourd'hui \([a-zé]+ 12 mars\)$/);
     expect(msg.body).toContain('Un seul rendez-vous (10:00–11:00) sur 9 h d\'ouverture.');
     expect(msg.body).toContain('Libre : 11:00–18:00.');
     expect(msg.body).toContain('Idée : ');
+    expect(msg.body).not.toContain('places dispo');
     expect(quietDayMessage({ date: '2099-03-12', openMinutes: 540, bookedMinutes: 0, appointments: [], freeWindows: [] }).body).toMatch(/^Aucun rendez-vous/);
   });
 
-  it('every morning, notifies about the day after tomorrow when it is quiet', async () => {
+  it('every morning, notifies when the day itself is quiet', async () => {
     const { service, pushService, dataSource } = makeService({ ranges: FULL_DAY, bookings: [] });
-    await service.notifyUpcomingQuietDay(new Date('2099-03-10T09:00:00'));
+    await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
     expect(dataSource.query).toHaveBeenCalledWith(expect.any(String), ['2099-03-12']);
     expect(pushService.notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('12 mars'), url: '/admin' }));
   });
 
   it('stays silent when that day is well booked or closed', async () => {
     const busy = makeService({ ranges: FULL_DAY, bookings: [{ id: 1, group_id: null, start_time: '09:00', end_time: '13:00' }] });
-    await busy.service.notifyUpcomingQuietDay(new Date('2099-03-10T09:00:00'));
+    await busy.service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
     expect(busy.pushService.notifyAdmins).not.toHaveBeenCalled();
 
     const closed = makeService({ ranges: null });
-    await closed.service.notifyUpcomingQuietDay(new Date('2099-03-10T09:00:00'));
+    await closed.service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
     expect(closed.pushService.notifyAdmins).not.toHaveBeenCalled();
   });
 });
