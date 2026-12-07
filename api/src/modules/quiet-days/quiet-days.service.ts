@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { PushService } from '../push/push.service';
-import { REFERRAL_REFEREE_POINTS, REFERRAL_SPONSOR_POINTS } from '../rewards/loyalty.constants';
+import { chooseSuggestions, QuietDayContext, Suggestion } from './quiet-day-suggestions';
 import { localDateString, toHHMM, toMinutes } from '../reservations/slots.util';
 import { getEffectiveHoursForDate } from '../settings/daily-hours.util';
 
@@ -15,53 +15,8 @@ export const QUIET_MIN_FREE_MINUTES = 120;
 // Créneaux libres cités dans la notification : le temps disponible pour
 // sortir ou créer du contenu.
 const MIN_FREE_WINDOW_MINUTES = 60;
-
-// Idées pour mettre à profit une journée calme, par famille. Le tirage
-// (voir pickIdea) passe par toutes avant d'en répéter une, et change de
-// famille d'un jour à l'autre.
-export const IDEAS: readonly string[] = [
-  // Création de contenu (Instagram, TikTok, Facebook)
-  'filmer une vidéo avant/après de la dernière réalisation',
-  'monter un Reel « transformation en 15 secondes » avec une réalisation récente',
-  'tourner un tuto court : un chignon simple ou une tresse facile à refaire chez soi',
-  'filmer des conseils pour faire durer sa couleur ou son semi-permanent',
-  'tourner un Reel des coulisses : la préparation de la mallette avant un rendez-vous à domicile',
-  'se présenter face caméra : qui est Carla, les prestations, les villes où elle se déplace',
-  'publier un carrousel des 3 dernières réalisations, avant/après',
-  'faire un post « les questions qu’on me pose le plus » (prix, durée, déplacement…)',
-  'préparer une vidéo sur les tendances couleur de la saison',
-  'filmer une pose d’ongles ou un nail art en accéléré',
-  'photographier les produits utilisés et expliquer en story pourquoi ils sont choisis',
-  'lancer un sondage en story pour faire réagir les abonnées (balayage ou ombré ? ongles courts ou longs ?)',
-  'préparer et programmer les posts Instagram de la semaine',
-  // Prospection sur le terrain
-  'aller déposer des cartes de visite et des flyers chez les commerçants du quartier (boulangerie, pharmacie, pressing…)',
-  'distribuer des flyers dans un quartier voisin pas encore couvert (boîtes sans « Stop pub »)',
-  'laisser des cartes de visite dans les lieux de passage : salle de sport, médiathèque, mairie…',
-  'présenter la coiffure à domicile à une résidence seniors ou un EHPAD du secteur',
-  'contacter une école de danse ou un club de gym pour les chignons de gala et de compétition',
-  'se présenter aux photographes, wedding planners et boutiques de robes de mariée (forfait mariage)',
-  'proposer un échange de cartes à une esthéticienne ou une boutique du coin',
-  'afficher une annonce sur les tableaux des commerces (supérette, laverie, boulangerie)',
-  // Fidélisation
-  'relancer les clientes pas revues depuis 2 ou 3 mois (Admin → Clients)',
-  'demander un avis Google aux clientes des dernières semaines',
-  `rappeler le parrainage aux clientes fidèles : ${REFERRAL_SPONSOR_POINTS} points pour elles, ${REFERRAL_REFEREE_POINTS} pour leur amie`,
-  'envoyer un petit message aux clientes récentes pour savoir si elles sont contentes du résultat',
-  // Visibilité en ligne
-  'publier une actualité ou une photo sur la fiche Google',
-  'ajouter les dernières réalisations dans la galerie du site (Admin → Galerie)',
-  'répondre aux avis Google récents',
-  'se présenter dans les groupes Facebook du quartier (Loos, Lille…) en respectant leurs règles',
-  'mettre à jour la bio Instagram et les stories à la une (tarifs, avis, réalisations)',
-  'vérifier sa fiche Pages Jaunes ou s’inscrire sur un annuaire local avec le lien du site',
-  // Organisation et progression
-  'faire l’inventaire des produits et préparer la prochaine commande (Admin → Stock)',
-  'ouvrir les créneaux des semaines à venir (Admin → Horaires)',
-  'se former : regarder un tuto sur une technique ou une tendance à proposer',
-  's’entraîner sur une nouvelle technique avec une tête d’entraînement',
-  'faire le point sur les chiffres du mois et les prestations qui marchent le mieux (tableau de bord de l’admin)',
-];
+// Nombre de notifications passées prises en compte pour ne pas se répéter.
+const RECENT_NOTIFICATIONS = 12;
 
 const TITLES = [
   'Journée calme aujourd’hui',
@@ -70,18 +25,6 @@ const TITLES = [
   'Peu de rendez-vous aujourd’hui',
   'Une journée pour faire grandir l’activité',
 ];
-
-// Pas premier avec IDEAS.length : 36 jours d'affilée donnent 36 idées
-// différentes, et deux jours de suite tombent dans des familles éloignées.
-const IDEA_STRIDE = 11;
-
-function dayIndex(date: string): number {
-  return Math.floor(new Date(`${date}T12:00:00Z`).getTime() / 86_400_000);
-}
-
-export function pickIdea(date: string): string {
-  return IDEAS[(dayIndex(date) * IDEA_STRIDE) % IDEAS.length];
-}
 
 export interface DayLoad {
   date: string;
@@ -119,7 +62,7 @@ function dayLabel(date: string): string {
   return new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-export function quietDayMessage(load: DayLoad): { title: string; body: string } {
+export function quietDayMessage(load: DayLoad, idea: Suggestion, task: Suggestion | null): { title: string; body: string } {
   const count = load.appointments.length;
   const booked =
     count === 0
@@ -128,11 +71,19 @@ export function quietDayMessage(load: DayLoad): { title: string; body: string } 
         ? `Un seul rendez-vous (${load.appointments[0].start}–${load.appointments[0].end})`
         : `${count} rendez-vous seulement`;
   const free = load.freeWindows.slice(0, 2).map((w) => `${w.start}–${w.end}`).join(', ');
-  const idea = pickIdea(load.date);
+  const titleIndex = Math.floor(new Date(`${load.date}T12:00:00Z`).getTime() / 86_400_000) % TITLES.length;
   return {
-    title: `${TITLES[dayIndex(load.date) % TITLES.length]} (${dayLabel(load.date)})`,
-    body: `${booked} sur ${formatDuration(load.openMinutes)} d'ouverture.${free ? ` Libre : ${free}.` : ''} Idée : ${idea}.`,
+    title: `${TITLES[titleIndex]} (${dayLabel(load.date)})`,
+    body:
+      `${booked} sur ${formatDuration(load.openMinutes)} d'ouverture.${free ? ` Libre : ${free}.` : ''} Idée : ${idea.text}.` +
+      (task ? ` Au passage : ${task.text}.` : ''),
   };
+}
+
+function shiftDate(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return localDateString(d);
 }
 
 @Injectable()
@@ -188,15 +139,86 @@ export class QuietDaysService {
     return { date, openMinutes, bookedMinutes, appointments, freeWindows };
   }
 
+  // Ce que le site sait de la situation (avis, messages, stock, clientes…),
+  // pour ne proposer que des suggestions utiles ce jour-là.
+  async context(load: DayLoad): Promise<QuietDayContext> {
+    const today = load.date;
+    const [row]: Record<string, number | null>[] = await this.dataSource.query(
+      `SELECT
+         (SELECT COUNT(DISTINCT COALESCE(group_id::text, id::text)) FROM reservations WHERE status = 'pending' AND reservation_date >= $1)::int AS pending_reservations,
+         ((SELECT COUNT(*) FROM contact_messages WHERE is_read = false)
+           + (SELECT COUNT(*) FROM client_messages WHERE sender = 'client' AND read_at IS NULL))::int AS unread_messages,
+         (SELECT COUNT(*) FROM reviews WHERE status = 'pending')::int AS pending_reviews,
+         (SELECT COUNT(*) FROM reviews WHERE status = 'approved' AND admin_reply IS NULL AND created_at >= now() - interval '60 days')::int AS unanswered_reviews,
+         (SELECT COUNT(*) FROM daily_hours d WHERE d.date > $1 AND d.date <= $2 AND d.is_closed = false
+            AND EXISTS (SELECT 1 FROM daily_hours_ranges r WHERE r.date = d.date))::int AS open_days_ahead,
+         (SELECT EXTRACT(DAY FROM now() - MAX(created_at))::int FROM gallery) AS gallery_days,
+         (SELECT COUNT(DISTINCT COALESCE(group_id::text, id::text)) FROM reservations
+            WHERE status = 'completed' AND reservation_date < $1
+              AND reservation_date > COALESCE((SELECT to_char(MAX(created_at), 'YYYY-MM-DD') FROM gallery), '0000-00-00'))::int AS completed_since_photo,
+         (SELECT COUNT(DISTINCT lower(client_email)) FROM reservations
+            WHERE status = 'completed' AND client_email <> '' AND reservation_date >= $3 AND reservation_date < $1)::int AS recent_clients,
+         (SELECT COUNT(*) FROM (
+            SELECT MAX(reservation_date) AS last FROM reservations
+            WHERE client_email <> '' AND status NOT IN ('cancelled', 'refused')
+            GROUP BY lower(client_email)) t
+          WHERE t.last >= $4 AND t.last < $5)::int AS lapsed_clients,
+         (SELECT COUNT(*) FROM clients c WHERE c.password_hash IS NOT NULL
+            AND (SELECT COUNT(DISTINCT COALESCE(r.group_id::text, r.id::text)) FROM reservations r WHERE r.client_id = c.id AND r.status = 'completed') >= 3)::int AS loyal_accounts`,
+      [today, shiftDate(today, 14), shiftDate(today, -14), shiftDate(today, -120), shiftDate(today, -60)],
+    );
+    const lowStock: { name: string }[] = await this.dataSource.query(
+      `SELECT name FROM products WHERE low_stock_threshold > 0 AND quantity <= low_stock_threshold ORDER BY quantity ASC LIMIT 3`,
+    );
+    const services: { name: string }[] = await this.dataSource.query(
+      `SELECT s.name FROM reservations r JOIN services s ON s.id = r.service_id
+       WHERE r.status = 'completed' AND r.reservation_date >= $1 AND r.reservation_date < $2
+       GROUP BY s.name ORDER BY COUNT(*) DESC LIMIT 2`,
+      [shiftDate(today, -7), today],
+    );
+    const freeLengths = load.freeWindows.map((w) => toMinutes(w.end) - toMinutes(w.start));
+    return {
+      date: today,
+      longestFreeMinutes: freeLengths.length ? Math.max(...freeLengths) : 0,
+      pendingReservations: Number(row?.pending_reservations ?? 0),
+      unreadMessages: Number(row?.unread_messages ?? 0),
+      pendingReviews: Number(row?.pending_reviews ?? 0),
+      unansweredReviews: Number(row?.unanswered_reviews ?? 0),
+      lowStock: lowStock.map((p) => p.name),
+      openDaysAhead: Number(row?.open_days_ahead ?? 0),
+      galleryDaysSinceLastPhoto: row?.gallery_days == null ? null : Number(row.gallery_days),
+      completedSinceLastPhoto: Number(row?.completed_since_photo ?? 0),
+      recentServices: services.map((s) => s.name),
+      recentClients: Number(row?.recent_clients ?? 0),
+      lapsedClients: Number(row?.lapsed_clients ?? 0),
+      loyalAccounts: Number(row?.loyal_accounts ?? 0),
+    };
+  }
+
   // Chaque matin à 8 h : si la journée est ouverte mais calme, une
-  // notification le dit et propose une façon d'occuper le temps libre
-  // (création de contenu, cartes de visite, flyers). Une seule par jour.
+  // notification le dit et propose une idée adaptée à la situation, plus une
+  // tâche en attente s'il y en a une. Chaque envoi est noté
+  // (quiet_day_notifications) : un seul par jour, et pas de répétition.
   @Cron('0 8 * * *', { timeZone: 'Europe/Paris' })
   async notifyQuietToday(now = new Date()): Promise<void> {
     try {
       const load = await this.dayLoad(localDateString(now));
       if (!load || !isQuietDay(load)) return;
-      await this.pushService.notifyAdmins({ ...quietDayMessage(load), url: '/admin' });
+
+      const recentRows: { idea_keys: string }[] = await this.dataSource.query(
+        `SELECT idea_keys FROM quiet_day_notifications ORDER BY date DESC LIMIT ${RECENT_NOTIFICATIONS}`,
+      );
+      const recent = recentRows.map((r) => r.idea_keys.split(',').filter(Boolean));
+      const { idea, task } = chooseSuggestions(await this.context(load), recent);
+
+      const keys = [idea.key, ...(task ? [task.key] : [])].join(',');
+      const inserted: unknown[] = await this.dataSource.query(
+        `INSERT INTO quiet_day_notifications (date, idea_keys) VALUES ($1, $2) ON CONFLICT (date) DO NOTHING RETURNING date`,
+        [load.date, keys],
+      );
+      if (inserted.length === 0) return; // déjà envoyée aujourd'hui
+
+      await this.pushService.notifyAdmins({ ...quietDayMessage(load, idea, task), url: '/admin' });
     } catch (err) {
       this.logger.error(`Quiet-day notification failed: ${(err as Error).message}`);
     }

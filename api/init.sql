@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS client_messages;
 DROP TABLE IF EXISTS client_tokens;
 DROP TABLE IF EXISTS loyalty_points;
 DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS quiet_day_notifications;
 DROP TABLE IF EXISTS page_views;
 DROP TABLE IF EXISTS expenses;
 DROP TABLE IF EXISTS invoice_items;
@@ -353,6 +354,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS "IDX_travel_fee_tiers_min_km" ON travel_fee_ti
 INSERT INTO travel_fee_tiers (min_km, fee_cents) VALUES (0, 0), (10, 200);
 
 -- Records this bootstrap as already-applied so `npm run migration:run`
+-- One row per "journée calme" admin notification sent (see QuietDaysService).
+CREATE TABLE
+    IF NOT EXISTS quiet_day_notifications (
+        date TEXT PRIMARY KEY,
+        idea_keys TEXT NOT NULL,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
 CREATE TABLE
     IF NOT EXISTS page_views (
         id SERIAL PRIMARY KEY,
@@ -445,7 +454,8 @@ VALUES
     (1787300000000, 'AddReservationRewardCode1787300000000'),
     (1787400000000, 'AddClientMessages1787400000000'),
     (1787500000000, 'AddTrafficCampaign1787500000000'),
-    (1787600000000, 'AddPromotionSingleUse1787600000000');
+    (1787600000000, 'AddPromotionSingleUse1787600000000'),
+    (1787700000000, 'AddQuietDayNotifications1787700000000');
 
 -- Admin account — username "carla", password "Carla0303!" (bcrypt, cost 12).
 -- Change this password after first login in a real deployment.

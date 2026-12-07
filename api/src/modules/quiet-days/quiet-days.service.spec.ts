@@ -1,15 +1,21 @@
 import { DailyHours } from '../../database/entities/daily-hours.entity';
 import { DailyHoursRange } from '../../database/entities/daily-hours-range.entity';
-import { IDEAS, isQuietDay, pickIdea, QuietDaysService, quietDayMessage } from './quiet-days.service';
+import { isQuietDay, QuietDaysService, quietDayMessage } from './quiet-days.service';
 
-function makeService(opts: { ranges?: { open_time: string; close_time: string }[] | null; bookings?: { id: number; group_id: string | null; start_time: string; end_time: string }[] }) {
+function makeService(opts: { ranges?: { open_time: string; close_time: string }[] | null; bookings?: { id: number; group_id: string | null; start_time: string; end_time: string }[]; alreadySent?: boolean }) {
   const repos: Record<string, unknown> = {
     [DailyHours.name]: { findOne: jest.fn().mockResolvedValue(opts.ranges === null ? null : { date: 'x', is_closed: false }) },
     [DailyHoursRange.name]: { find: jest.fn().mockResolvedValue(opts.ranges ?? []) },
   };
   const dataSource = {
     getRepository: (entity: { name: string }) => repos[entity.name],
-    query: jest.fn().mockResolvedValue(opts.bookings ?? []),
+    query: jest.fn(async (sql: string) => {
+      if (sql.includes('INSERT INTO quiet_day_notifications')) return opts.alreadySent ? [] : [{ date: 'x' }];
+      if (sql.includes('SELECT idea_keys')) return [];
+      if (sql.includes('pending_reservations')) return [{ unanswered_reviews: 2, open_days_ahead: 8 }];
+      if (sql.includes('FROM products') || sql.includes('JOIN services')) return [];
+      return opts.bookings ?? [];
+    }),
   };
   const pushService = { notifyAdmins: jest.fn().mockResolvedValue(undefined) };
   return { service: new QuietDaysService(dataSource as any, pushService as any), pushService, dataSource };
@@ -58,27 +64,36 @@ describe('QuietDaysService', () => {
     expect(isQuietDay({ date: 'd', openMinutes: 180, bookedMinutes: 60, appointments: [], freeWindows: [] })).toBe(true);
   });
 
-  it('writes a short, motivating notification', () => {
-    const msg = quietDayMessage({
+  it('writes a short notification with the idea, and the pending task if any', () => {
+    const load = {
       date: '2099-03-12',
       openMinutes: 540,
       bookedMinutes: 60,
       appointments: [{ start: '10:00', end: '11:00' }],
       freeWindows: [{ start: '11:00', end: '18:00' }],
-    });
-    expect(msg.title).toMatch(/aujourd’hui \([a-zé]+ 12 mars\)$|l’activité \([a-zé]+ 12 mars\)$/);
-    expect(msg.body).toContain('Un seul rendez-vous (10:00–11:00) sur 9 h d\'ouverture.');
-    expect(msg.body).toContain('Libre : 11:00–18:00.');
-    expect(msg.body).toContain('Idée : ');
-    expect(msg.body).not.toContain('places dispo');
-    expect(quietDayMessage({ date: '2099-03-12', openMinutes: 540, bookedMinutes: 0, appointments: [], freeWindows: [] }).body).toMatch(/^Aucun rendez-vous/);
+    };
+    const msg = quietDayMessage(load, { key: 'k', text: 'filmer un tuto' }, { key: 't', text: 'répondre aux 2 avis récents restés sans réponse (Admin → Avis)' });
+    expect(msg.title).toMatch(/\([a-zé]+ 12 mars\)$/);
+    expect(msg.body).toBe(
+      "Un seul rendez-vous (10:00–11:00) sur 9 h d'ouverture. Libre : 11:00–18:00. Idée : filmer un tuto. Au passage : répondre aux 2 avis récents restés sans réponse (Admin → Avis).",
+    );
+    expect(quietDayMessage({ ...load, appointments: [], bookedMinutes: 0 }, { key: 'k', text: 'x' }, null).body).toMatch(/^Aucun rendez-vous.*Idée : x\.$/);
   });
 
   it('every morning, notifies when the day itself is quiet', async () => {
     const { service, pushService, dataSource } = makeService({ ranges: FULL_DAY, bookings: [] });
     await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
     expect(dataSource.query).toHaveBeenCalledWith(expect.any(String), ['2099-03-12']);
-    expect(pushService.notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('12 mars'), url: '/admin' }));
+    expect(pushService.notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('12 mars'), body: expect.stringContaining('Au passage : répondre aux 2 avis récents'), url: '/admin' }),
+    );
+    expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO quiet_day_notifications'), ['2099-03-12', expect.stringContaining('tache-avis-repondre')]);
+  });
+
+  it('sends at most one notification per day', async () => {
+    const { service, pushService } = makeService({ ranges: FULL_DAY, bookings: [], alreadySent: true });
+    await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
+    expect(pushService.notifyAdmins).not.toHaveBeenCalled();
   });
 
   it('stays silent when that day is well booked or closed', async () => {
@@ -91,12 +106,4 @@ describe('QuietDaysService', () => {
     expect(closed.pushService.notifyAdmins).not.toHaveBeenCalled();
   });
 
-  it('has many distinct ideas, and goes through all of them before repeating', () => {
-    expect(IDEAS.length).toBeGreaterThanOrEqual(30);
-    expect(new Set(IDEAS).size).toBe(IDEAS.length);
-    const start = new Date('2099-01-01T12:00:00Z').getTime();
-    const picked = Array.from({ length: IDEAS.length }, (_, i) => pickIdea(new Date(start + i * 86_400_000).toISOString().slice(0, 10)));
-    expect(new Set(picked).size).toBe(IDEAS.length);
-    expect(IDEAS.some((i) => i.includes('places dispo'))).toBe(false);
-  });
 });
