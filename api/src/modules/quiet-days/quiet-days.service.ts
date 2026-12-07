@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { PushService } from '../push/push.service';
+import { REFERRAL_REFEREE_POINTS, REFERRAL_SPONSOR_POINTS } from '../rewards/loyalty.constants';
 import { localDateString, toHHMM, toMinutes } from '../reservations/slots.util';
 import { getEffectiveHoursForDate } from '../settings/daily-hours.util';
 
@@ -15,17 +16,72 @@ export const QUIET_MIN_FREE_MINUTES = 120;
 // sortir ou créer du contenu.
 const MIN_FREE_WINDOW_MINUTES = 60;
 
-// Idées pour mettre à profit une journée calme : création de contenu et
-// prospection sur le terrain. Une par jour, à tour de rôle.
-const IDEAS = [
+// Idées pour mettre à profit une journée calme, par famille. Le tirage
+// (voir pickIdea) passe par toutes avant d'en répéter une, et change de
+// famille d'un jour à l'autre.
+export const IDEAS: readonly string[] = [
+  // Création de contenu (Instagram, TikTok, Facebook)
+  'filmer une vidéo avant/après de la dernière réalisation',
+  'monter un Reel « transformation en 15 secondes » avec une réalisation récente',
+  'tourner un tuto court : un chignon simple ou une tresse facile à refaire chez soi',
+  'filmer des conseils pour faire durer sa couleur ou son semi-permanent',
+  'tourner un Reel des coulisses : la préparation de la mallette avant un rendez-vous à domicile',
+  'se présenter face caméra : qui est Carla, les prestations, les villes où elle se déplace',
+  'publier un carrousel des 3 dernières réalisations, avant/après',
+  'faire un post « les questions qu’on me pose le plus » (prix, durée, déplacement…)',
+  'préparer une vidéo sur les tendances couleur de la saison',
+  'filmer une pose d’ongles ou un nail art en accéléré',
+  'photographier les produits utilisés et expliquer en story pourquoi ils sont choisis',
+  'lancer un sondage en story pour faire réagir les abonnées (balayage ou ombré ? ongles courts ou longs ?)',
+  'préparer et programmer les posts Instagram de la semaine',
+  // Prospection sur le terrain
   'aller déposer des cartes de visite et des flyers chez les commerçants du quartier (boulangerie, pharmacie, pressing…)',
-  'créer du contenu : filmer une vidéo avant/après ou une coiffure en cours pour Instagram',
-  'distribuer des flyers dans un quartier voisin pas encore couvert',
-  'faire une séance photo des dernières réalisations pour la galerie du site et Instagram',
-  "préparer plusieurs posts Instagram d'avance pour les jours chargés",
-  'tourner un Reel des coulisses (préparation, matériel, trajet à domicile)',
-  'laisser des cartes de visite dans les lieux de passage (salle de sport, crèche, mairie…)',
+  'distribuer des flyers dans un quartier voisin pas encore couvert (boîtes sans « Stop pub »)',
+  'laisser des cartes de visite dans les lieux de passage : salle de sport, médiathèque, mairie…',
+  'présenter la coiffure à domicile à une résidence seniors ou un EHPAD du secteur',
+  'contacter une école de danse ou un club de gym pour les chignons de gala et de compétition',
+  'se présenter aux photographes, wedding planners et boutiques de robes de mariée (forfait mariage)',
+  'proposer un échange de cartes à une esthéticienne ou une boutique du coin',
+  'afficher une annonce sur les tableaux des commerces (supérette, laverie, boulangerie)',
+  // Fidélisation
+  'relancer les clientes pas revues depuis 2 ou 3 mois (Admin → Clients)',
+  'demander un avis Google aux clientes des dernières semaines',
+  `rappeler le parrainage aux clientes fidèles : ${REFERRAL_SPONSOR_POINTS} points pour elles, ${REFERRAL_REFEREE_POINTS} pour leur amie`,
+  'envoyer un petit message aux clientes récentes pour savoir si elles sont contentes du résultat',
+  // Visibilité en ligne
+  'publier une actualité ou une photo sur la fiche Google',
+  'ajouter les dernières réalisations dans la galerie du site (Admin → Galerie)',
+  'répondre aux avis Google récents',
+  'se présenter dans les groupes Facebook du quartier (Loos, Lille…) en respectant leurs règles',
+  'mettre à jour la bio Instagram et les stories à la une (tarifs, avis, réalisations)',
+  'vérifier sa fiche Pages Jaunes ou s’inscrire sur un annuaire local avec le lien du site',
+  // Organisation et progression
+  'faire l’inventaire des produits et préparer la prochaine commande (Admin → Stock)',
+  'ouvrir les créneaux des semaines à venir (Admin → Horaires)',
+  'se former : regarder un tuto sur une technique ou une tendance à proposer',
+  's’entraîner sur une nouvelle technique avec une tête d’entraînement',
+  'faire le point sur les chiffres du mois et les prestations qui marchent le mieux (tableau de bord de l’admin)',
 ];
+
+const TITLES = [
+  'Journée calme aujourd’hui',
+  'Planning léger aujourd’hui',
+  'Du temps libre aujourd’hui',
+  'Peu de rendez-vous aujourd’hui',
+  'Une journée pour faire grandir l’activité',
+];
+
+// Pas premier avec IDEAS.length : 36 jours d'affilée donnent 36 idées
+// différentes, et deux jours de suite tombent dans des familles éloignées.
+const IDEA_STRIDE = 11;
+
+function dayIndex(date: string): number {
+  return Math.floor(new Date(`${date}T12:00:00Z`).getTime() / 86_400_000);
+}
+
+export function pickIdea(date: string): string {
+  return IDEAS[(dayIndex(date) * IDEA_STRIDE) % IDEAS.length];
+}
 
 export interface DayLoad {
   date: string;
@@ -72,10 +128,9 @@ export function quietDayMessage(load: DayLoad): { title: string; body: string } 
         ? `Un seul rendez-vous (${load.appointments[0].start}–${load.appointments[0].end})`
         : `${count} rendez-vous seulement`;
   const free = load.freeWindows.slice(0, 2).map((w) => `${w.start}–${w.end}`).join(', ');
-  const dayOfYear = Math.floor(new Date(`${load.date}T12:00:00`).getTime() / 86_400_000);
-  const idea = IDEAS[dayOfYear % IDEAS.length];
+  const idea = pickIdea(load.date);
   return {
-    title: `Journée calme aujourd'hui (${dayLabel(load.date)})`,
+    title: `${TITLES[dayIndex(load.date) % TITLES.length]} (${dayLabel(load.date)})`,
     body: `${booked} sur ${formatDuration(load.openMinutes)} d'ouverture.${free ? ` Libre : ${free}.` : ''} Idée : ${idea}.`,
   };
 }

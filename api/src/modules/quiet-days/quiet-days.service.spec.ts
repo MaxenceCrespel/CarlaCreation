@@ -1,6 +1,6 @@
 import { DailyHours } from '../../database/entities/daily-hours.entity';
 import { DailyHoursRange } from '../../database/entities/daily-hours-range.entity';
-import { isQuietDay, QuietDaysService, quietDayMessage } from './quiet-days.service';
+import { IDEAS, isQuietDay, pickIdea, QuietDaysService, quietDayMessage } from './quiet-days.service';
 
 function makeService(opts: { ranges?: { open_time: string; close_time: string }[] | null; bookings?: { id: number; group_id: string | null; start_time: string; end_time: string }[] }) {
   const repos: Record<string, unknown> = {
@@ -66,7 +66,7 @@ describe('QuietDaysService', () => {
       appointments: [{ start: '10:00', end: '11:00' }],
       freeWindows: [{ start: '11:00', end: '18:00' }],
     });
-    expect(msg.title).toMatch(/^Journée calme aujourd'hui \([a-zé]+ 12 mars\)$/);
+    expect(msg.title).toMatch(/aujourd’hui \([a-zé]+ 12 mars\)$|l’activité \([a-zé]+ 12 mars\)$/);
     expect(msg.body).toContain('Un seul rendez-vous (10:00–11:00) sur 9 h d\'ouverture.');
     expect(msg.body).toContain('Libre : 11:00–18:00.');
     expect(msg.body).toContain('Idée : ');
@@ -89,5 +89,14 @@ describe('QuietDaysService', () => {
     const closed = makeService({ ranges: null });
     await closed.service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
     expect(closed.pushService.notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it('has many distinct ideas, and goes through all of them before repeating', () => {
+    expect(IDEAS.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(IDEAS).size).toBe(IDEAS.length);
+    const start = new Date('2099-01-01T12:00:00Z').getTime();
+    const picked = Array.from({ length: IDEAS.length }, (_, i) => pickIdea(new Date(start + i * 86_400_000).toISOString().slice(0, 10)));
+    expect(new Set(picked).size).toBe(IDEAS.length);
+    expect(IDEAS.some((i) => i.includes('places dispo'))).toBe(false);
   });
 });
