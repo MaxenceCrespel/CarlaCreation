@@ -107,7 +107,7 @@ describe('PushService', () => {
     subRepo.find.mockResolvedValue([{ id: 1, endpoint: 'e1', p256dh: 'p1', auth: 'a1' }]);
     sendNotification.mockRejectedValue(new Error('boom'));
 
-    await expect(service.notifyAdmins({ title: 'T', body: 'B' })).resolves.toBeUndefined();
+    await expect(service.notifyAdmins({ title: 'T', body: 'B' })).resolves.toBe(0);
   });
 });
 
@@ -121,7 +121,7 @@ describe('PushService — disabled', () => {
     const service = new DisabledPushService(subRepo);
 
     expect(service.getPublicKey()).toBeNull();
-    await service.notifyAdmins({ title: 'T', body: 'B' });
+    await expect(service.notifyAdmins({ title: 'T', body: 'B' })).resolves.toBe(0);
     expect(subRepo.find).not.toHaveBeenCalled();
 
     jest.dontMock('../../config');

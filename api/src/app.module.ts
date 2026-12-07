@@ -19,6 +19,7 @@ import { StripeModule } from './modules/stripe/stripe.module';
 import { ImagesModule } from './modules/images/images.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SeoModule } from './modules/seo/seo.module';
+import { QuietDaysModule } from './modules/quiet-days/quiet-days.module';
 import { INDEXNOW_KEY } from './modules/seo/indexnow';
 import { CLIENT_DIST } from './common/client-dist';
 import { HealthModule } from './modules/health/health.module';
@@ -95,6 +96,7 @@ class NoopThrottlerGuard implements CanActivate {
     ContactModule,
     ReviewsModule,
     SeoModule,
+    QuietDaysModule,
     HealthModule,
     MiscModule,
     DashboardModule,

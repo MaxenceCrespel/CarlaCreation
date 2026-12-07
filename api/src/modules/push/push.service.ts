@@ -55,10 +55,14 @@ export class PushService {
   // same rationale as MailService.send. 404/410 means the browser's push
   // service considers the subscription dead (uninstalled, permissions
   // revoked, expired) — clean those up instead of retrying forever.
-  async notifyAdmins(payload: PushPayload): Promise<void> {
-    if (!config.PUSH_ENABLED) return;
+  // Returns how many devices actually received it (0 when push is disabled,
+  // nobody subscribed, or every send failed) — callers that only fire and
+  // forget can ignore it.
+  async notifyAdmins(payload: PushPayload): Promise<number> {
+    if (!config.PUSH_ENABLED) return 0;
 
     const subscriptions = await this.subRepo.find();
+    let delivered = 0;
     await Promise.all(
       subscriptions.map(async (sub) => {
         try {
@@ -66,6 +70,7 @@ export class PushService {
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify(payload),
           );
+          delivered += 1;
         } catch (err) {
           const statusCode = (err as { statusCode?: number }).statusCode;
           if (statusCode === 404 || statusCode === 410) {
@@ -76,5 +81,6 @@ export class PushService {
         }
       }),
     );
+    return delivered;
   }
 }
