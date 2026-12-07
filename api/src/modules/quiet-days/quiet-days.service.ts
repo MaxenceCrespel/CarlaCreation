@@ -3,8 +3,9 @@ import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { PushService } from '../push/push.service';
+import { SettingsService } from '../settings/settings.service';
 import { chooseSuggestions, QuietDayContext, Suggestion } from './quiet-day-suggestions';
-import { localDateString, toHHMM, toMinutes } from '../reservations/slots.util';
+import { effectiveInterval, localDateString, toHHMM, toMinutes } from '../reservations/slots.util';
 import { getEffectiveHoursForDate } from '../settings/daily-hours.util';
 
 // Une journée ouverte est « calme » quand moins de 35 % des heures
@@ -29,7 +30,7 @@ const TITLES = [
 export interface DayLoad {
   date: string;
   openMinutes: number;
-  bookedMinutes: number;
+  bookedMinutes: number; // temps occupé, trajets à domicile compris
   appointments: { start: string; end: string }[];
   freeWindows: { start: string; end: string }[];
 }
@@ -93,6 +94,7 @@ export class QuietDaysService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly pushService: PushService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   // Charge d'une journée : null si elle est fermée (ou pas ouverte dans les horaires).
@@ -101,22 +103,29 @@ export class QuietDaysService {
     if (hours.isClosed || hours.ranges.length === 0) return null;
     const open = hours.ranges.map((r) => ({ start: toMinutes(r.openTime), end: toMinutes(r.closeTime) }));
 
-    const rows: { start_time: string; end_time: string; group_id: string | null; id: number }[] = await this.dataSource.query(
-      `SELECT id, group_id, start_time, end_time FROM reservations
-       WHERE reservation_date = $1 AND status NOT IN ('cancelled', 'refused')
-       ORDER BY start_time`,
-      [date],
-    );
+    const rows: { start_time: string; end_time: string; group_id: string | null; id: number; at_client_home: boolean; travel_duration_minutes: number | null }[] =
+      await this.dataSource.query(
+        `SELECT id, group_id, start_time, end_time, at_client_home, travel_duration_minutes FROM reservations
+         WHERE reservation_date = $1 AND status NOT IN ('cancelled', 'refused')
+         ORDER BY start_time`,
+        [date],
+      );
+    // Même règle que la prise de rendez-vous (slots.util.ts) : un rendez-vous
+    // à domicile bloque aussi le trajet avant et après.
+    const defaultBuffer = rows.some((r) => r.at_client_home) ? await this.settingsService.getTravelBufferMinutes() : 0;
     // Un rendez-vous = une réservation (plusieurs personnes à la suite comptent pour un).
     const byBooking = new Map<string, Interval>();
+    const blocked: Interval[] = [];
     for (const r of rows) {
       const key = r.group_id ?? `id:${r.id}`;
       const cur = byBooking.get(key);
       const start = toMinutes(r.start_time);
       const end = toMinutes(r.end_time);
       byBooking.set(key, cur ? { start: Math.min(cur.start, start), end: Math.max(cur.end, end) } : { start, end });
+      blocked.push(effectiveInterval(start, end, Boolean(r.at_client_home), r.travel_duration_minutes ?? defaultBuffer));
     }
-    const busy = mergeIntervals([...byBooking.values()]);
+    // Temps réellement occupé (trajets compris), pour le seuil et les créneaux libres.
+    const busy = mergeIntervals(blocked);
 
     let openMinutes = 0;
     let bookedMinutes = 0;
@@ -218,13 +227,14 @@ export class QuietDaysService {
       );
       if (inserted.length === 0) return; // déjà envoyée aujourd'hui
 
+      // Rien n'est parti (notifications désactivées, aucun appareil abonné,
+      // envoi en échec) : on oublie l'enregistrement, pour ne pas compter
+      // ces idées comme déjà proposées.
+      let delivered = 0;
       try {
-        await this.pushService.notifyAdmins({ ...quietDayMessage(load, idea, task), url: '/admin' });
-      } catch (err) {
-        // Pas envoyée : on oublie l'enregistrement, pour ne pas perdre la
-        // notification du jour ni compter ces idées comme déjà proposées.
-        await this.dataSource.query(`DELETE FROM quiet_day_notifications WHERE date = $1`, [load.date]);
-        throw err;
+        delivered = await this.pushService.notifyAdmins({ ...quietDayMessage(load, idea, task), url: '/admin' });
+      } finally {
+        if (delivered === 0) await this.dataSource.query(`DELETE FROM quiet_day_notifications WHERE date = $1`, [load.date]);
       }
     } catch (err) {
       this.logger.error(`Quiet-day notification failed: ${(err as Error).message}`);

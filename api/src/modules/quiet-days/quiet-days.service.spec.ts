@@ -2,7 +2,7 @@ import { DailyHours } from '../../database/entities/daily-hours.entity';
 import { DailyHoursRange } from '../../database/entities/daily-hours-range.entity';
 import { isQuietDay, QuietDaysService, quietDayMessage } from './quiet-days.service';
 
-function makeService(opts: { ranges?: { open_time: string; close_time: string }[] | null; bookings?: { id: number; group_id: string | null; start_time: string; end_time: string }[]; alreadySent?: boolean }) {
+function makeService(opts: { ranges?: { open_time: string; close_time: string }[] | null; bookings?: { id: number; group_id: string | null; start_time: string; end_time: string; at_client_home?: boolean; travel_duration_minutes?: number | null }[]; alreadySent?: boolean; delivered?: number }) {
   const repos: Record<string, unknown> = {
     [DailyHours.name]: { findOne: jest.fn().mockResolvedValue(opts.ranges === null ? null : { date: 'x', is_closed: false }) },
     [DailyHoursRange.name]: { find: jest.fn().mockResolvedValue(opts.ranges ?? []) },
@@ -17,8 +17,9 @@ function makeService(opts: { ranges?: { open_time: string; close_time: string }[
       return opts.bookings ?? [];
     }),
   };
-  const pushService = { notifyAdmins: jest.fn().mockResolvedValue(undefined) };
-  return { service: new QuietDaysService(dataSource as any, pushService as any), pushService, dataSource };
+  const pushService = { notifyAdmins: jest.fn().mockResolvedValue(opts.delivered ?? 1) };
+  const settingsService = { getTravelBufferMinutes: jest.fn().mockResolvedValue(45) };
+  return { service: new QuietDaysService(dataSource as any, pushService as any, settingsService as any), pushService, dataSource, settingsService };
 }
 
 const FULL_DAY = [{ open_time: '09:00', close_time: '18:00' }];
@@ -38,6 +39,29 @@ describe('QuietDaysService', () => {
       ],
     });
     expect(isQuietDay(load!)).toBe(true);
+  });
+
+  it('counts the travel time around a home appointment as busy', async () => {
+    const { service } = makeService({
+      ranges: FULL_DAY,
+      bookings: [{ id: 1, group_id: 'g', start_time: '10:00', end_time: '11:00', at_client_home: true, travel_duration_minutes: null }],
+    });
+    const load = await service.dayLoad('2099-03-12');
+    // Tampon par défaut de 45 min : 9:15–11:45 bloqué ; 9:00–9:15 trop court pour être cité.
+    expect(load!.bookedMinutes).toBe(150);
+    expect(load!.appointments).toEqual([{ start: '10:00', end: '11:00' }]);
+    expect(load!.freeWindows).toEqual([{ start: '11:45', end: '18:00' }]);
+  });
+
+  it("uses the booking's own travel time when it is known", async () => {
+    const { service, settingsService } = makeService({
+      ranges: FULL_DAY,
+      bookings: [{ id: 1, group_id: 'g', start_time: '14:00', end_time: '15:00', at_client_home: true, travel_duration_minutes: 20 }],
+    });
+    const load = await service.dayLoad('2099-03-12');
+    expect(load!.bookedMinutes).toBe(100);
+    expect(load!.freeWindows).toEqual([{ start: '09:00', end: '13:40' }, { start: '15:20', end: '18:00' }]);
+    expect(settingsService.getTravelBufferMinutes).toHaveBeenCalled();
   });
 
   it('counts guests booked back-to-back as one appointment', async () => {
@@ -95,6 +119,18 @@ describe('QuietDaysService', () => {
     pushService.notifyAdmins.mockRejectedValueOnce(new Error('push down'));
     await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
     expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM quiet_day_notifications'), ['2099-03-12']);
+  });
+
+  it('forgets the record when no device received it (push off, nobody subscribed)', async () => {
+    const { service, dataSource } = makeService({ ranges: FULL_DAY, bookings: [], delivered: 0 });
+    await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
+    expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM quiet_day_notifications'), ['2099-03-12']);
+  });
+
+  it('keeps the record once at least one device received it', async () => {
+    const { service, dataSource } = makeService({ ranges: FULL_DAY, bookings: [] });
+    await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
+    expect(dataSource.query).not.toHaveBeenCalledWith(expect.stringContaining('DELETE FROM quiet_day_notifications'), expect.anything());
   });
 
   it('sends at most one notification per day', async () => {
