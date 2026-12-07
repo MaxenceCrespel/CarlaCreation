@@ -100,6 +100,50 @@ describe('RewardsService', () => {
     });
   });
 
+  describe('syncPurchasePoints', () => {
+    const sqlCalls = () => dataSource.query.mock.calls.map(([sql, params]) => [sql.replace(/\s+/g, ' ').trim(), params]);
+    function mockReservation(row: unknown, rows: unknown[] = []) {
+      dataSource.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('SELECT status, client_id')) return row ? [row] : [];
+        if (sql.includes('FROM reservations r')) return rows;
+        return [];
+      });
+    }
+
+    it('earns the points of a reservation linked after it was completed', async () => {
+      mockReservation({ status: 'completed', client_id: 3 }, [{ id: 7, client_id: 3, price_cents: 4000, addons_cents: '0', discount_percent: 0, discount_cents: 0 }]);
+      clientRepo.findOne.mockResolvedValue({ id: 3, referred_by_client_id: null });
+
+      await service.syncPurchasePoints(7);
+
+      expect(sqlCalls()).toContainEqual(['UPDATE loyalty_points SET client_id = $1 WHERE dedupe_key = $2', [3, 'purchase:7']]);
+      const insert = sqlCalls().find(([sql]) => sql.startsWith('INSERT INTO loyalty_points'));
+      expect(insert?.[1]).toEqual([3, 10, 'purchase', 'purchase:7']);
+    });
+
+    it('removes the points when a completed reservation is unlinked', async () => {
+      mockReservation({ status: 'completed', client_id: null });
+
+      await service.syncPurchasePoints(7);
+
+      expect(sqlCalls()).toContainEqual(['DELETE FROM loyalty_points WHERE dedupe_key = $1', ['purchase:7']]);
+      expect(sqlCalls().some(([sql]) => sql.startsWith('INSERT'))).toBe(false);
+    });
+
+    it('does nothing for a reservation that is not completed yet', async () => {
+      mockReservation({ status: 'confirmed', client_id: 3 });
+
+      await service.syncPurchasePoints(7);
+
+      expect(dataSource.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('swallows errors (must never block linking)', async () => {
+      dataSource.query.mockRejectedValue(new Error('db down'));
+      await expect(service.syncPurchasePoints(7)).resolves.toBeUndefined();
+    });
+  });
+
   describe('redeem', () => {
     function mockTransaction(balance: number) {
       const manager = {

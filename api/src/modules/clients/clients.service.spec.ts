@@ -4,12 +4,14 @@ import { NotFoundException } from '@nestjs/common';
 import { ClientsService } from './clients.service';
 import { Client } from '../../database/entities/client.entity';
 import { Reservation } from '../../database/entities/reservation.entity';
+import { RewardsService } from '../rewards/rewards.service';
 
 describe('ClientsService', () => {
   let service: ClientsService;
   let clientRepo: { find: jest.Mock; findOne: jest.Mock; create: jest.Mock; save: jest.Mock; delete: jest.Mock };
   let reservationRepo: { findOne: jest.Mock; update: jest.Mock };
   let dataSource: { query: jest.Mock; transaction: jest.Mock };
+  let rewardsService: { syncPurchasePoints: jest.Mock };
 
   beforeEach(async () => {
     clientRepo = {
@@ -20,6 +22,7 @@ describe('ClientsService', () => {
       delete: jest.fn(),
     };
     reservationRepo = { findOne: jest.fn(), update: jest.fn() };
+    rewardsService = { syncPurchasePoints: jest.fn() };
     dataSource = { query: jest.fn(), transaction: jest.fn((fn) => fn({ query: jest.fn().mockResolvedValue([{ email: '' }]) })) };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -28,6 +31,7 @@ describe('ClientsService', () => {
         { provide: getRepositoryToken(Client), useValue: clientRepo },
         { provide: getRepositoryToken(Reservation), useValue: reservationRepo },
         { provide: getDataSourceToken(), useValue: dataSource },
+        { provide: RewardsService, useValue: rewardsService },
       ],
     }).compile();
 
@@ -159,6 +163,7 @@ describe('ClientsService', () => {
     reservationRepo.findOne.mockResolvedValue({ id: 5 });
     const client = await service.createAndLink({ reservationId: 5, name: 'Julie Martin' } as any);
     expect(reservationRepo.update).toHaveBeenCalledWith({ id: 5 }, { client_id: client.id });
+    expect(rewardsService.syncPurchasePoints).toHaveBeenCalledWith(5);
   });
 
   it('link throws NotFoundException for a missing client', async () => {
@@ -170,6 +175,7 @@ describe('ClientsService', () => {
     clientRepo.findOne.mockResolvedValue({ id: 1 });
     reservationRepo.update.mockResolvedValue({ affected: 0 });
     await expect(service.link(999, 1)).rejects.toBeInstanceOf(NotFoundException);
+    expect(rewardsService.syncPurchasePoints).not.toHaveBeenCalled();
   });
 
   it('link sets client_id on the reservation', async () => {
@@ -177,12 +183,14 @@ describe('ClientsService', () => {
     reservationRepo.update.mockResolvedValue({ affected: 1 });
     await service.link(5, 1);
     expect(reservationRepo.update).toHaveBeenCalledWith({ id: 5 }, { client_id: 1 });
+    expect(rewardsService.syncPurchasePoints).toHaveBeenCalledWith(5);
   });
 
   it('unlink clears client_id on the reservation', async () => {
     reservationRepo.update.mockResolvedValue({ affected: 1 });
     await service.unlink(5);
     expect(reservationRepo.update).toHaveBeenCalledWith({ id: 5 }, { client_id: null });
+    expect(rewardsService.syncPurchasePoints).toHaveBeenCalledWith(5);
   });
 
   it('findOne returns the loyalty balance (earnings minus redemptions) and the reward tiers', async () => {

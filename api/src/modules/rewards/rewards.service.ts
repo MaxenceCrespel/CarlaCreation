@@ -65,6 +65,30 @@ export class RewardsService {
     }
   }
 
+  // Called when the admin links, re-links or unlinks a reservation's fiche.
+  // Points are only earned at "completed", so a reservation completed
+  // before being linked would otherwise never pay out. Keeps its purchase
+  // points with whoever it is linked to now: earned on a late link, moved on
+  // a re-link, removed on unlink. Never throws, like onReservationsCompleted.
+  async syncPurchasePoints(reservationId: number): Promise<void> {
+    try {
+      const [r]: { status: string; client_id: number | null }[] = await this.dataSource.query(
+        `SELECT status, client_id FROM reservations WHERE id = $1`,
+        [reservationId],
+      );
+      if (!r || r.status !== 'completed') return;
+      const key = `purchase:${reservationId}`;
+      if (r.client_id == null) {
+        await this.dataSource.query(`DELETE FROM loyalty_points WHERE dedupe_key = $1`, [key]);
+        return;
+      }
+      await this.dataSource.query(`UPDATE loyalty_points SET client_id = $1 WHERE dedupe_key = $2`, [r.client_id, key]);
+      await this.onReservationsCompleted([reservationId]);
+    } catch (err) {
+      this.logger.error(`Points sync failed for reservation ${reservationId}: ${(err as Error).message}`);
+    }
+  }
+
   private async addPoints(clientId: number, points: number, reason: string, dedupeKey: string): Promise<void> {
     await this.dataSource.query(
       `INSERT INTO loyalty_points (client_id, points, reason, dedupe_key) VALUES ($1, $2, $3, $4) ON CONFLICT (dedupe_key) DO NOTHING`,

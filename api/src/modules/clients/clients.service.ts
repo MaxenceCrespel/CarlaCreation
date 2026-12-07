@@ -4,6 +4,7 @@ import { DataSource, Repository } from 'typeorm';
 import { Client, normalizeClientName } from '../../database/entities/client.entity';
 import { Reservation } from '../../database/entities/reservation.entity';
 import { REWARD_TIERS } from '../rewards/loyalty.constants';
+import { RewardsService } from '../rewards/rewards.service';
 import { eraseClientData } from './erase-client';
 import { CreateAndLinkClientDto, CreateClientDto, UpdateClientDto } from './dto/client.dto';
 
@@ -36,6 +37,7 @@ export class ClientsService {
     @InjectRepository(Client) private readonly clientRepo: Repository<Client>,
     @InjectRepository(Reservation) private readonly reservationRepo: Repository<Reservation>,
     @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly rewardsService: RewardsService,
   ) {}
 
   // No @OneToMany declared on Client (this codebase favours explicit
@@ -192,6 +194,7 @@ export class ClientsService {
 
     const client = await this.create(dto);
     await this.reservationRepo.update({ id: dto.reservationId }, { client_id: client.id });
+    await this.rewardsService.syncPurchasePoints(dto.reservationId);
     return client;
   }
 
@@ -227,10 +230,12 @@ export class ClientsService {
 
     const result = await this.reservationRepo.update({ id: reservationId }, { client_id: clientId });
     if (result.affected === 0) throw new NotFoundException('Réservation introuvable.');
+    await this.rewardsService.syncPurchasePoints(reservationId);
   }
 
   async unlink(reservationId: number): Promise<void> {
     const result = await this.reservationRepo.update({ id: reservationId }, { client_id: null });
     if (result.affected === 0) throw new NotFoundException('Réservation introuvable.');
+    await this.rewardsService.syncPurchasePoints(reservationId);
   }
 }
