@@ -78,7 +78,6 @@ function TravelPage({ onBack }) {
             ))}
             <button type="button" className="m-list-item m-menu-item m-link-row" onClick={() => setTiers((rows) => [...rows, { key: (tierSeq += 1), minKm: '', fee: '' }])}>+ Ajouter un palier</button>
           </div>
-          <p className="m-hint">Chaque palier s'applique à partir de sa distance. Exemple : « dès 0 km : 0 € » puis « dès 10 km : 2 € ». La cliente voit le rayon gratuit avant de saisir son adresse.</p>
 
           <h2 className="m-eyebrow">Si la distance ne peut pas être calculée</h2>
           <div className="m-card m-list">
@@ -93,7 +92,6 @@ function TravelPage({ onBack }) {
               <span>min</span>
             </label>
           </div>
-          <p className="m-hint">Le vrai temps de trajet (calculé depuis l'adresse) est utilisé en priorité ; ces valeurs ne servent que si l'adresse n'est pas reconnue.</p>
           <button type="button" className="m-btn m-btn-primary m-btn-block" onClick={save} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
         </>
       )}
@@ -147,7 +145,7 @@ function LoyaltyPage({ onBack }) {
           <h2 className="m-eyebrow">Barème (fixe)</h2>
           <div className="m-card m-card-pad m-small-text">
             <p>1 point par tranche de 4 € dépensés, crédité quand le rendez-vous passe en « terminé ».</p>
-            <p>À 50, 100, 150 et 250 points, la cliente échange ses points contre 5 €, 12 €, 20 € ou 35 € offerts (code personnel à usage unique).</p>
+            <p>À 50, 100, 150 et 250 points, le client échange ses points contre 5 €, 12 €, 20 € ou 35 € offerts (code personnel à usage unique).</p>
             <p>Parrainage : 20 points pour la marraine et 10 pour la filleule, au premier rendez-vous terminé de la filleule.</p>
             <p>Anniversaire : un code personnel valable 1 mois.</p>
           </div>
@@ -278,7 +276,6 @@ function NotificationsRow() {
       <div className="m-list-item">
         <span className="m-grow">
           Notifications sur ce téléphone
-          <span className="m-muted m-small m-block">Nouvelle demande de rendez-vous (en plus de l'email)</span>
         </span>
         <Switch checked={status === 'on'} disabled={working || status === 'checking'} label="Notifications sur ce téléphone" onChange={toggle} />
       </div>
@@ -328,11 +325,6 @@ function CalendarRows() {
 
   return (
     <>
-      <div className="m-list-item">
-        <span className="m-grow m-small">
-          Vos rendez-vous s'affichent tout seuls dans le Calendrier de l'iPhone, Google Agenda ou Outlook (dans ce sens uniquement).
-        </span>
-      </div>
       {url === undefined && <div className="m-list-item"><span className="m-muted">Chargement…</span></div>}
       {url === null && (
         <button type="button" className="m-list-item m-menu-item m-link-row" onClick={generate} disabled={working}>

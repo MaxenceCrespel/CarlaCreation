@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../../../api/client';
 import { formatPrice } from '../../../utils/format';
 import { Chips, ErrorText, Loading, Segmented, Sheet, TopBar } from './ui';
-import { formatDayLong, monthLabel, MONTH_NAMES, shiftMonth, todayStr } from './helpers';
+import { capitalize, formatDayLong, formatDayShort, monthLabel, MONTH_NAMES, shiftMonth, todayStr } from './helpers';
 import { campaignLabel } from '../../../utils/campaign';
 
 // Explications affichées quand on touche un chiffre (le « i ») — même
@@ -16,7 +16,7 @@ const EXPLAIN = {
   reservations: ['Réservations', 'Le nombre de rendez-vous du mois.', ''],
   basket: ['Panier moyen', 'Ce que rapporte un rendez-vous en moyenne.', 'CA généré + à venir ÷ nombre de réservations confirmées.'],
   newRequests: ['Nouvelles demandes', 'Les demandes de rendez-vous reçues pendant le mois, quelle que soit la date du rendez-vous.', ''],
-  cancellation: ["Taux d'annulation / refus", 'La part des demandes du mois annulées par la cliente ou refusées.', "Sur l'ensemble des demandes de la période."],
+  cancellation: ["Taux d'annulation / refus", 'La part des demandes du mois annulées par le client ou refusées.', "Sur l'ensemble des demandes de la période."],
   fill: ['Taux de remplissage', "La part de vos heures d'ouverture occupées par des rendez-vous.", 'Heures de rendez-vous ÷ heures ouvertes (réglées dans Disponibilités).'],
   perHour: ['CA moyen par heure', 'Ce que vous gagnez en moyenne pour une heure de travail réservée.', 'CA généré + à venir ÷ heures réellement réservées.'],
   projected: ["Si l'agenda était plein", "Ce que vous gagneriez si toutes vos heures d'ouverture étaient réservées, au même tarif moyen.", 'CA moyen par heure × heures ouvertes.'],
@@ -24,10 +24,9 @@ const EXPLAIN = {
   pv: ['Pages vues', 'Le nombre total de pages consultées. Une personne qui regarde 3 pages compte pour 3 pages vues.', ''],
   ppv: ['Pages par visite', 'Le nombre moyen de pages consultées avant de repartir. Plus il est élevé, plus les visiteurs explorent le site.', ''],
   bounce: ['Taux de rebond', "La part des visites où la personne repart après une seule page. Un taux élevé peut vouloir dire que la page d'arrivée ne répond pas à ce qu'elle cherchait.", ''],
-  traffic: ['Fréquentation', 'Les visites jour par jour (ou semaine par semaine sur 3 mois). Touchez une barre pour le détail.', ''],
+  traffic: ['Fréquentation', 'Les visites jour par jour (ou semaine par semaine sur 3 mois). Touchez une barre : tous les chiffres de la page portent alors sur ce jour (ou cette semaine).', ''],
   pages: ['Pages les plus vues', 'Les pages les plus consultées sur la période.', ''],
-  sources: ["D'où viennent les visites", 'Recherche Google, adresse tapée directement, réseaux sociaux ou lien depuis un autre site.', ''],
-  campaigns: ['Liens suivis', "Les visites et réservations arrivées par un lien marqué, par exemple carlacreation.fr/?source=instagram dans la bio Instagram.", ''],
+  provenance: ['Provenance', "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Recherche Google, Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.", ''],
   devices: ['Appareils', 'Le type d’appareil utilisé : la plupart des visiteurs viennent sur téléphone.', ''],
 };
 
@@ -302,33 +301,93 @@ const PERIODS = [
   { value: 'm3', label: '3 mois' },
 ];
 
-function relLabel(idx, len, unit) {
-  const distance = len - idx;
-  const week = unit === 'semaine';
-  if (distance === 0) return week ? 'Cette semaine' : "Aujourd'hui";
-  return week ? `Il y a ${distance} semaine${distance > 1 ? 's' : ''}` : `Il y a ${distance} jour${distance > 1 ? 's' : ''}`;
+// Libellé d'une barre : le jour, ou « Semaine du 3 au 9 déc. ».
+function bucketLabel(bucket, unit) {
+  if (unit !== 'semaine') return capitalize(formatDayLong(bucket.from));
+  return `Semaine du ${formatDayShort(bucket.from).replace(/^\S+ /, '')} au ${formatDayShort(bucket.to).replace(/^\S+ /, '')}`;
 }
 
+// Le graphique montre toute la période ; toucher une barre restreint tous
+// les chiffres de la page à ce jour (ou cette semaine), la retoucher revient
+// à la période entière.
 function Visitors({ onInfo }) {
   const [period, setPeriod] = useState('m1');
-  const [stats, setStats] = useState(null);
-  const [error, setError] = useState(null);
+  const [overview, setOverview] = useState(null);
   const [picked, setPicked] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    setStats(null);
+    setOverview(null);
     setPicked(null);
-    apiFetch(`/admin/visitors?period=${period}`).then(setStats).catch((err) => setError(err.message));
+    setError(null);
+    apiFetch(`/admin/visitors?period=${period}`).then(setOverview).catch((err) => setError(err.message));
   }, [period]);
+
+  const bucket = picked !== null ? overview?.chart.buckets[picked] : null;
+  useEffect(() => {
+    setDetail(null);
+    if (!bucket) return;
+    let stale = false;
+    apiFetch(`/admin/visitors?period=${period}&from=${bucket.from}&to=${bucket.to}`)
+      .then((data) => !stale && setDetail(data))
+      .catch((err) => !stale && setError(err.message));
+    return () => {
+      stale = true;
+    };
+  }, [period, bucket?.from, bucket?.to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const periodChips = <Chips label="Période" value={period} onChange={setPeriod} options={PERIODS} />;
   if (error) return <>{periodChips}<ErrorText>{error}</ErrorText></>;
-  if (!stats) return <>{periodChips}<Loading /></>;
+  if (!overview) return <>{periodChips}<Loading /></>;
 
-  const counts = stats.chart.counts;
-  const unit = stats.chart.unit;
+  const { counts, unit, buckets } = overview.chart;
   const max = Math.max(1, ...counts);
-  const active = picked ?? counts.length;
+  const stats = bucket ? detail : overview;
+  const total = counts.reduce((a, b) => a + b, 0);
+  const versus = bucket ? (unit === 'semaine' ? 'vs semaine précédente' : 'vs veille') : null;
+
+  return (
+    <>
+      {periodChips}
+      <section className="m-card m-card-pad">
+        <InfoTitle onInfo={() => onInfo('traffic')}>Fréquentation</InfoTitle>
+        <p className="m-readout">
+          <span className="m-muted">{bucket ? bucketLabel(bucket, unit) : PERIODS.find((p) => p.value === period).label}</span>
+          <strong>
+            {bucket ? counts[picked] : total} visite{(bucket ? counts[picked] : total) > 1 ? 's' : ''}
+          </strong>
+        </p>
+        <div className="m-columns">
+          {counts.map((c, i) => (
+            <button
+              key={buckets[i].from}
+              type="button"
+              aria-pressed={picked === i}
+              className={`m-col ${picked === i ? 'is-on' : ''}`}
+              aria-label={`${bucketLabel(buckets[i], unit)} : ${c} visites`}
+              onClick={() => setPicked((p) => (p === i ? null : i))}
+            >
+              <i style={{ height: `${c ? Math.max(4, (c / max) * 100) : 2}%` }} />
+            </button>
+          ))}
+        </div>
+        {bucket && (
+          <button type="button" className="m-link m-link-sm" onClick={() => setPicked(null)}>
+            ‹ Toute la période
+          </button>
+        )}
+      </section>
+      {!stats ? (
+        <Loading />
+      ) : (
+        <VisitorFigures stats={stats} onInfo={onInfo} versus={versus} scope={bucket ? (unit === 'semaine' ? 'cette semaine' : 'ce jour-là') : 'sur cette période'} />
+      )}
+    </>
+  );
+}
+
+function VisitorFigures({ stats, onInfo, versus, scope }) {
   const k = stats.kpis;
   const tiles = [
     { key: 'uniques', label: 'Visiteurs uniques', value: k.uniqueVisitors, delta: k.uniqueVisitorsDeltaPct },
@@ -339,56 +398,31 @@ function Visitors({ onInfo }) {
 
   return (
     <>
-      {periodChips}
       <div className="m-tiles">
         {tiles.map((t) => (
           <button key={t.key} type="button" className="m-tile-kpi" onClick={() => onInfo(t.key)}>
             <span className="m-line"><span className="m-muted m-small">{t.label}</span><span className="m-info-i" aria-hidden="true">i</span></span>
             <strong>{t.value}</strong>
-            {t.delta != null && <Delta value={t.delta} unit={t.unit ?? '%'} inverse={t.inverse} />}
+            {t.delta != null && <Delta value={t.delta} unit={t.unit ?? '%'} inverse={t.inverse} suffix={versus ? ` ${versus}` : ''} />}
           </button>
         ))}
       </div>
-      <section className="m-card m-card-pad">
-        <InfoTitle onInfo={() => onInfo('traffic')}>Fréquentation</InfoTitle>
-        {counts.length > 0 && (
-          <p className="m-readout">
-            <span className="m-muted">{relLabel(active, counts.length, unit)}</span>
-            <strong>{counts[active - 1]} visite{counts[active - 1] > 1 ? 's' : ''}</strong>
-          </p>
-        )}
-        <div className="m-columns">
-          {counts.map((c, i) => (
-            <button
-              key={i}
-              type="button"
-              className={`m-col ${active === i + 1 ? 'is-on' : ''}`}
-              aria-label={`${relLabel(i + 1, counts.length, unit)} : ${c} visites`}
-              onClick={() => setPicked(i + 1)}
-            >
-              <i style={{ height: `${c ? Math.max(4, (c / max) * 100) : 2}%` }} />
-            </button>
-          ))}
-        </div>
-      </section>
       {[
         { key: 'pages', title: 'Pages les plus vues', rows: stats.topPages.map((p) => ({ name: p.label, value: p.count, label: `${p.count} vue${p.count > 1 ? 's' : ''}` })) },
-        { key: 'sources', title: "D'où viennent les visites", rows: stats.sources.map((s) => ({ name: s.name, value: s.pct, label: `${s.pct.toLocaleString('fr-FR')} %` })) },
         {
-          key: 'campaigns',
-          title: 'Liens suivis',
-          rows: (stats.campaigns ?? []).map((c) => ({
-            name: campaignLabel(c.source),
-            value: c.visits,
-            label: `${c.visits} visite${c.visits > 1 ? 's' : ''} · ${c.bookings} résa${c.bookings > 1 ? 's' : ''}`,
+          key: 'provenance',
+          title: 'Provenance',
+          rows: (stats.provenance ?? []).map((p) => ({
+            name: p.link ? campaignLabel(p.key) : p.name,
+            value: p.visits,
+            label: `${p.visits} visite${p.visits > 1 ? 's' : ''}${p.link ? ` · ${p.bookings} résa${p.bookings > 1 ? 's' : ''}` : ` · ${p.pct.toLocaleString('fr-FR')} %`}`,
           })),
-          empty: 'Aucune visite par un lien suivi (ex. ?source=instagram) sur cette période.',
         },
         { key: 'devices', title: 'Appareils', rows: stats.devices.map((d) => ({ name: d.name, value: d.pct, label: `${d.pct.toLocaleString('fr-FR')} %` })) },
       ].map((block) => (
         <section key={block.key} className="m-card m-card-pad">
           <InfoTitle onInfo={() => onInfo(block.key)}>{block.title}</InfoTitle>
-          {block.rows.length === 0 ? <p className="m-muted">{block.empty ?? 'Aucune visite sur cette période.'}</p> : <Bars rows={block.rows} />}
+          {block.rows.length === 0 ? <p className="m-muted">{block.empty ?? `Aucune visite ${scope}.`}</p> : <Bars rows={block.rows} />}
         </section>
       ))}
     </>

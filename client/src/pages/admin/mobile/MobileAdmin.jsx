@@ -26,7 +26,7 @@ import '../../../styles/admin-mobile.css';
 
 // Phone version of the admin (see AdminApp: shown under 760px wide). Same
 // API and same business rules as the desktop tabs, laid out for one hand:
-// a bottom tab bar (Aujourd'hui, Agenda, Clientes, Plus), bottom sheets
+// a bottom tab bar (Aujourd'hui, Agenda, Clients, Plus), bottom sheets
 // instead of modals, and big touch targets.
 //
 // The current screen lives in the URL hash (#/agenda, #/clients/12,
@@ -74,7 +74,7 @@ function useHashRoute() {
 const TABS = [
   { key: 'today', label: "Aujourd'hui", icon: 'home' },
   { key: 'agenda', label: 'Agenda', icon: 'calendar' },
-  { key: 'clients', label: 'Clientes', icon: 'users' },
+  { key: 'clients', label: 'Clients', icon: 'users' },
   { key: 'plus', label: 'Plus', icon: 'menu' },
 ];
 
@@ -151,7 +151,7 @@ export default function MobileAdmin({ username, onLogout, onCredentialsUpdated }
   async function refuse(id) {
     const ok = await confirm({
       title: 'Refuser cette demande ?',
-      message: "La cliente en sera informée par email. Si elle a payé en ligne, l'autorisation sur sa carte est annulée (aucun débit).",
+      message: "Le client en sera informé par email. En cas de paiement en ligne, l'autorisation sur sa carte est annulée (aucun débit).",
       confirmLabel: 'Refuser',
     });
     if (ok) await updateStatus(id, 'refused', 'Demande refusée.');
@@ -167,10 +167,20 @@ export default function MobileAdmin({ username, onLogout, onCredentialsUpdated }
     if (ok) await updateStatus(id, 'cancelled', 'Rendez-vous annulé.');
   }
 
+  async function acceptGroup(groupId) {
+    try {
+      const res = await apiFetch(`/reservations/group/${groupId}/status`, { method: 'PATCH', body: { status: 'confirmed' } });
+      patchLocal((r) => r.group_id === groupId, { status: 'confirmed' });
+      showToast(res?.paymentWarning || 'Groupe confirmé.', res?.paymentWarning ? 'error' : 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   async function refuseGroup(groupId) {
     const ok = await confirm({
       title: 'Refuser tout le groupe ?',
-      message: 'Toutes les personnes du rendez-vous groupé sont refusées et la cliente en est informée par email.',
+      message: 'Toutes les personnes du rendez-vous groupé sont refusées et le client en est informé par email.',
       confirmLabel: 'Tout refuser',
     });
     if (!ok) return;
@@ -197,7 +207,7 @@ export default function MobileAdmin({ username, onLogout, onCredentialsUpdated }
     const willNotify = r.status === 'pending' || r.status === 'confirmed';
     const ok = await confirm({
       title: wholeGroup ? 'Supprimer tout le groupe ?' : 'Supprimer ce rendez-vous ?',
-      message: `${willNotify ? "La cliente recevra un email l'informant de l'annulation. " : ''}Cette action est irréversible.`,
+      message: `${willNotify ? "Le client recevra un email l'informant de l'annulation. " : ''}Cette action est irréversible.`,
       confirmLabel: 'Supprimer définitivement',
     });
     if (!ok) return;
@@ -214,7 +224,7 @@ export default function MobileAdmin({ username, onLogout, onCredentialsUpdated }
   }
 
   async function unlinkClient(id) {
-    if (!(await confirm('Délier la fiche cliente de ce rendez-vous ?'))) return;
+    if (!(await confirm('Délier la fiche client de ce rendez-vous ?'))) return;
     try {
       await apiFetch('/admin/clients/unlink', { method: 'POST', body: { reservationId: id } });
       patchLocal((r) => r.id === id, { client_id: null });
@@ -231,6 +241,8 @@ export default function MobileAdmin({ username, onLogout, onCredentialsUpdated }
     open: (id) => setDetailId(id),
     accept,
     refuse,
+    acceptGroup,
+    refuseGroup,
     complete: (id) => updateStatus(id, 'completed', 'Rendez-vous terminé.'),
     create: (initial = {}) => setNewRdv(initial),
   };
@@ -325,6 +337,7 @@ export default function MobileAdmin({ username, onLogout, onCredentialsUpdated }
             accept,
             refuse,
             cancel,
+            acceptGroup,
             refuseGroup,
             complete: (id) => updateStatus(id, 'completed', 'Rendez-vous terminé.'),
             setStatus: updateStatus,

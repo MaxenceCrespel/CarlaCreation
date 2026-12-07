@@ -271,7 +271,7 @@ export default function ClientsTab() {
         />
       </div>
 
-      <div className="admin-filter-row" role="tablist" aria-label="Filtrer les clientes">
+      <div className="admin-filter-row" role="tablist" aria-label="Filtrer les clients">
         <button type="button" role="tab" aria-selected={!accountsOnly} className={`admin-filter-btn ${!accountsOnly ? 'is-active' : ''}`} onClick={() => setAccountsOnly(false)}>
           Toutes
         </button>
@@ -285,7 +285,7 @@ export default function ClientsTab() {
       {!error && clients !== null && visibleClients.length === 0 && (
         <p className="loading-text">
           {accountsOnly
-            ? 'Aucune cliente avec un compte en ligne pour le moment.'
+            ? 'Aucun client avec un compte en ligne pour le moment.'
             : debouncedSearch
             ? 'Aucun résultat pour cette recherche.'
             : 'Aucune fiche client pour le moment — ajoutez-en une ci-dessus, ou liez-en une depuis l\'onglet Réservations.'}

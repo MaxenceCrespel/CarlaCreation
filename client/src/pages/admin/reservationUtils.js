@@ -56,3 +56,25 @@ export function reservationAlerts(list, now = new Date()) {
   const toValidate = rows.filter((r) => r.status === 'pending' && !hasEnded(r)).sort(byStart);
   return { toComplete, overdue, toValidate };
 }
+
+// Personnes d'un rendez-vous groupé encore toutes « en attente » : on peut
+// alors tout accepter ou tout refuser d'un coup. null si la réservation est
+// seule ou si une personne du groupe a déjà un autre statut.
+export function pendingGroupOf(r, list) {
+  if (!r.group_id) return null;
+  const rows = (list ?? []).filter((x) => x.group_id === r.group_id);
+  return rows.length > 1 && rows.every((x) => x.status === 'pending') ? rows : null;
+}
+
+// Regroupe les demandes à valider par rendez-vous groupé (ordre conservé).
+export function bundlePending(pending, list) {
+  const seen = new Set();
+  const bundles = [];
+  for (const r of pending) {
+    if (r.group_id && seen.has(r.group_id)) continue;
+    const group = pendingGroupOf(r, list);
+    if (group) seen.add(r.group_id);
+    bundles.push({ key: group ? `g-${r.group_id}` : `r-${r.id}`, groupId: group ? r.group_id : null, rows: group ?? [r] });
+  }
+  return bundles;
+}

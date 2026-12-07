@@ -1,5 +1,5 @@
 import { formatPrice } from '../../../utils/format';
-import { mapsUrl, PAYMENT_STATUS_LABELS, reservationTotalCents, STATUS_LABELS, wazeUrl } from '../reservationUtils';
+import { mapsUrl, PAYMENT_STATUS_LABELS, pendingGroupOf, reservationTotalCents, STATUS_LABELS, wazeUrl } from '../reservationUtils';
 import { campaignLabel } from '../../../utils/campaign';
 import { Badge, Icon, Sheet, Switch } from './ui';
 import { capitalize, formatDayLong, relativeDay, smsHref, STATUS_TONE, telHref, todayStr } from './helpers';
@@ -11,6 +11,7 @@ const PAYMENT_TONE = { pending: 'wait', authorized: 'wait', paid: 'ok', refunded
 // dépendent du statut.
 export default function RdvSheet({ reservation: r, reservations, onClose, actions }) {
   const group = r.group_id ? (reservations ?? []).filter((x) => x.group_id === r.group_id && x.id !== r.id) : [];
+  const pendingGroup = pendingGroupOf(r, reservations);
   const addons = r.addons ?? [];
   const hasDiscount = r.discount_percent > 0 || r.discount_cents > 0;
   const dayLabel = r.reservation_date === todayStr() ? "Aujourd'hui" : capitalize(formatDayLong(r.reservation_date));
@@ -43,7 +44,13 @@ export default function RdvSheet({ reservation: r, reservations, onClose, action
         )}
       </div>
 
-      {r.status === 'pending' && (
+      {pendingGroup && (
+        <div className="m-row-actions m-row-actions-lg">
+          <button type="button" className="m-btn m-btn-ok" onClick={() => actions.acceptGroup(r.group_id)}>Tout accepter ({pendingGroup.length})</button>
+          <button type="button" className="m-btn m-btn-danger" onClick={() => actions.refuseGroup(r.group_id)}>Tout refuser</button>
+        </div>
+      )}
+      {r.status === 'pending' && !pendingGroup && (
         <div className="m-row-actions m-row-actions-lg">
           <button type="button" className="m-btn m-btn-ok" onClick={() => actions.accept(r.id)}>Accepter</button>
           <button type="button" className="m-btn m-btn-danger" onClick={() => actions.refuse(r.id)}>Refuser</button>
@@ -139,7 +146,7 @@ export default function RdvSheet({ reservation: r, reservations, onClose, action
           </div>
         )}
         <div>
-          <dt>Fiche cliente</dt>
+          <dt>Fiche client</dt>
           <dd>
             {r.client_id ? (
               <span className="m-inline-actions">
@@ -171,9 +178,6 @@ export default function RdvSheet({ reservation: r, reservations, onClose, action
       <div className="m-danger-zone">
         {r.status === 'confirmed' && (
           <button type="button" className="m-link m-link-danger" onClick={() => actions.cancel(r.id)}>Annuler le rendez-vous</button>
-        )}
-        {group.length > 0 && r.status === 'pending' && (
-          <button type="button" className="m-link m-link-danger" onClick={() => actions.refuseGroup(r.group_id)}>Refuser tout le groupe</button>
         )}
         <button type="button" className="m-link m-link-danger" onClick={() => actions.remove(r)}>Supprimer ce rendez-vous</button>
         {group.length > 0 && (

@@ -52,11 +52,6 @@ function CalendarSyncCard() {
   return (
     <div className="card">
       <h2>Synchroniser mon calendrier</h2>
-      <p className="section-lead">
-        Affichez vos rendez-vous dans votre calendrier personnel (Apple Calendrier, Google Agenda, Outlook…). Le
-        site reste la seule source des disponibilités — ce lien ne fait que copier vos rendez-vous vers votre
-        calendrier perso, pas l'inverse.
-      </p>
 
       {url === undefined && <p className="loading-text">Chargement…</p>}
 
@@ -167,11 +162,6 @@ function PushNotificationCard() {
   return (
     <div className="card" style={{ marginTop: 24 }}>
       <h2>Notifications</h2>
-      <p className="section-lead">
-        Recevez une notification sur cet appareil dès qu'une nouvelle demande de rendez-vous arrive — en plus de
-        l'email, pas à la place. Fonctionne même app fermée, à condition d'avoir ajouté le site à l'écran d'accueil
-        (sur iPhone : Safari → Partager → Sur l'écran d'accueil).
-      </p>
 
       {status === 'checking' && <p className="loading-text">Vérification…</p>}
 
@@ -252,10 +242,6 @@ export default function AccountTab({ username, onCredentialsUpdated }) {
     <>
     <form className="card account-form" noValidate onSubmit={handleSubmit}>
       <h2>Mon compte</h2>
-      <p className="section-lead">
-        Changez votre identifiant et/ou votre mot de passe. Le mot de passe actuel est toujours requis pour
-        confirmer le changement.
-      </p>
 
       <div className="form-row">
         <label htmlFor="account-new-username">Nom d'utilisateur</label>

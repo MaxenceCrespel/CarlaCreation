@@ -133,7 +133,7 @@ export default function AvisScreen({ onBack, refreshCounts }) {
       <TopBar
         title="Avis clients"
         back={{ label: 'Plus', onClick: onBack }}
-        subtitle={average != null ? `Note moyenne publiée : ${average.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} / 5 · ${approved.length} avis` : 'Un avis n’apparaît sur le site qu’une fois publié.'}
+        subtitle={average != null ? `Note moyenne publiée : ${average.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} / 5 · ${approved.length} avis` : null}
       >
         <Chips
           label="Filtrer les avis"

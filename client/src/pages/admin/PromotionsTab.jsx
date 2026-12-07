@@ -108,11 +108,6 @@ function AddPromotionForm({ onCreated, onCancel }) {
               <input type="date" id="promo-expires" value={form.expiresOn} onChange={update('expiresOn')} />
             </div>
           </div>
-          <p className="form-hint">
-            Le bon ne sert qu'une fois : la personne saisit le code en réservant, et le montant est déduit, que ce soit
-            pour payer sur place ou en ligne. Si cette réservation est annulée, le bon redevient utilisable. Sans code
-            choisi, un code est généré.
-          </p>
         </>
       ) : (
       <>
@@ -143,10 +138,6 @@ function AddPromotionForm({ onCreated, onCancel }) {
           </div>
         )}
       </div>
-      <p className="form-hint">
-        Sans code : le client choisit ce tarif dans un menu au moment de réserver (ex : tarif étudiant).
-        Avec code : le client doit saisir ce code exact pour que la réduction s'applique.
-      </p>
       </>
       )}
       <div className="manual-reservation-form-actions">

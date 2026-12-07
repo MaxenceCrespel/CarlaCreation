@@ -165,10 +165,6 @@ export default function GalleryTab() {
               Photo simple
             </button>
           </div>
-          <p className="form-hint">
-            « Photo simple » pour un résultat sans transformation à comparer (ex : nail art). « Avant / Après » pour
-            une coupe, coloration, etc.
-          </p>
         </div>
 
         {uploadMode === 'pair' && (

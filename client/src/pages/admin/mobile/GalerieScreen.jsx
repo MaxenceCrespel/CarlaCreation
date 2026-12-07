@@ -136,7 +136,6 @@ function AddPhotoSheet({ categories, onClose, onCreated }) {
         {mode === 'pair' && picker(beforeRef, 'before', 'Photo « avant »')}
         {picker(afterRef, 'after', mode === 'pair' ? 'Photo « après »' : 'Choisir la photo')}
       </div>
-      <p className="m-hint">JPEG, PNG ou WebP · 5 Mo maximum par photo.</p>
       <div className="m-field">
         <label htmlFor="m-new-photo-alt">Légende</label>
         <input id="m-new-photo-alt" type="text" maxLength={150} placeholder="Ex : Balayage caramel" value={alt} onChange={(e) => setAlt(e.target.value)} />
@@ -204,7 +203,6 @@ export default function GalerieScreen({ onBack }) {
           ]}
         />
       </TopBar>
-      {ordering && <p className="m-hint">Les flèches changent l'ordre d'affichage sur le site.</p>}
       {error && <ErrorText>{error}</ErrorText>}
       {!error && !items && <Loading />}
       {items && shown.length === 0 && <Empty>Aucune photo ici pour le moment.</Empty>}

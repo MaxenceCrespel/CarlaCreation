@@ -157,7 +157,7 @@ export default function MessagesScreen({ clientId, go, onBack, refreshCounts, on
       value={tab}
       onChange={setTab}
       options={[
-        { value: 'clients', label: 'Clientes' },
+        { value: 'clients', label: 'Clients' },
         { value: 'form', label: 'Formulaire du site' },
       ]}
     />

@@ -21,7 +21,7 @@ describe('Admin — Visiteurs', () => {
     cy.contains('.rank-list .rank-row', 'Accueil').should('exist');
   });
 
-  it('a tagged link (?source=…) is counted under "Liens suivis" and removed from the address', () => {
+  it('a tagged link (?source=…) is counted under "Provenance" and removed from the address', () => {
     cy.intercept('POST', '/api/track').as('track');
     cy.visit('/services?source=Insta');
     cy.location('search').should('eq', '');
@@ -30,8 +30,8 @@ describe('Admin — Visiteurs', () => {
 
     cy.adminLogin();
     cy.contains('button.admin-nav-link', 'Visiteurs').click();
-    cy.contains('.section-label', 'Liens suivis');
-    cy.contains('.campaign-table tr', 'Instagram').should('exist');
+    cy.contains('.section-label', 'Provenance');
+    cy.contains('.campaign-table tr', 'Instagram (lien)').should('exist');
   });
 
   it('switching period reloads the stats under a new label', () => {
@@ -54,12 +54,19 @@ describe('Admin — Visiteurs', () => {
     cy.get('.explain-card').should('not.exist');
   });
 
-  it('clicking a chart bar shows that day\'s detail', () => {
+  it('clicking a chart bar narrows every figure to that day, clicking again restores the period', () => {
     cy.adminLogin();
     cy.contains('button.admin-nav-link', 'Visiteurs').click();
 
     cy.get('.visitor-chart-col').should('have.length', 30);
+    cy.intercept('GET', '/api/admin/visitors?period=m1&from=*').as('day');
     cy.get('.visitor-chart-col').eq(10).click();
     cy.get('.chart-readout').should('contain', 'visite');
+    cy.wait('@day').its('request.url').should('match', /from=(\d{4}-\d{2}-\d{2})&to=\1$/);
+    cy.get('.kpi-card').should('have.length', 4);
+    cy.contains('.section-label', "Vue d'ensemble").should('not.exist');
+    cy.get('.visitor-chart-col').eq(10).click();
+    cy.contains('.section-label', "Vue d'ensemble");
+    cy.contains('button', 'Toute la période').should('not.exist');
   });
 });

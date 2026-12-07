@@ -27,7 +27,6 @@ export default function LoginForm({ onLoggedIn }) {
     <div className="admin-login-wrap">
       <form className="card admin-login-card" noValidate onSubmit={handleSubmit}>
         <h1>Espace administrateur</h1>
-        <p className="section-lead">Connectez-vous pour gérer le site de Carla Création.</p>
         <div className="form-row">
           <label htmlFor="username">Identifiant</label>
           <input type="text" id="username" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />

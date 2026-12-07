@@ -223,13 +223,6 @@ function TravelBufferCard() {
 
   return (
     <form className="travel-buffer-card" onSubmit={save}>
-      <p className="section-lead">
-        Le temps de trajet réel (calculé automatiquement à partir de l'adresse du client) est utilisé en priorité
-        pour bloquer le planning avant/après un rendez-vous à domicile. Le frais de déplacement suit les paliers
-        ci-dessous selon la distance réelle (ex : gratuit jusqu'à 10 km, puis 2 € au-delà) — le client voit le rayon
-        gratuit avant même de saisir son adresse. Les valeurs ci-dessous ne servent que quand la distance est
-        introuvable (adresse non reconnue, calcul indisponible).
-      </p>
       {minutes === null || fallbackFeeEuros === null || tiers === null ? (
         <p className="loading-text">Chargement…</p>
       ) : (
@@ -351,7 +344,7 @@ function LoyaltySettingsCard() {
     <form className="travel-buffer-card" onSubmit={save}>
       <p className="section-lead">
         Carte de fidélité : 1 point par tranche de 4 € dépensés, crédité quand le rendez-vous est passé en « terminé ».
-        À 50, 100, 150 et 250 points, la cliente peut échanger ses points contre 5 €, 12 €, 20 € ou 35 € offerts
+        À 50, 100, 150 et 250 points, le client peut échanger ses points contre 5 €, 12 €, 20 € ou 35 € offerts
         (code personnel à usage unique). Parrainage : 20 points pour la marraine et 10 pour la filleule, une fois le
         premier rendez-vous de la filleule marqué « terminé ». Anniversaire : un code personnel valable 1 mois.
       </p>
@@ -413,12 +406,6 @@ export default function HoursTab() {
     <>
       <div className="card hours-editor">
         <h2>Horaires jour par jour</h2>
-        <p className="section-lead">
-          Il n'y a pas d'horaire récurrent : chaque jour est <strong>fermé tant qu'il n'a pas été ouvert
-          explicitement</strong>. Un jour peut avoir plusieurs créneaux (par exemple 10h–13h et 16h–19h pour une
-          pause déjeuner) — une réservation ne pourra jamais chevaucher la coupure. Faites défiler le calendrier
-          pour choisir une date, puis réglez ses horaires ci-dessous.
-        </p>
 
         {error && <p className="loading-text">Erreur : {error}</p>}
         {!error && days === null && <p className="loading-text">Chargement…</p>}
@@ -455,14 +442,12 @@ export default function HoursTab() {
 
       <CollapsibleCard
         title="Trajet et frais de déplacement (repli)"
-        hint="Ne sert que si la distance réelle ne peut pas être calculée — à ouvrir seulement si besoin d'ajuster."
       >
         <TravelBufferCard />
       </CollapsibleCard>
 
       <CollapsibleCard
         title="Fidélité & anniversaire"
-        hint="Codes promo automatiques : carte de fidélité et cadeau d'anniversaire."
       >
         <LoyaltySettingsCard />
       </CollapsibleCard>

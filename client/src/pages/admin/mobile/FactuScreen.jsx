@@ -128,7 +128,7 @@ function NewInvoiceSheet({ reservations, fromReservation, onClose, onCreated }) 
   const totalCents = payloadItems.reduce((s, i) => s + Math.round(i.quantity * i.unitPriceCents), 0);
 
   async function create() {
-    if (!form.clientName.trim() || payloadItems.length === 0) return showToast('Renseignez la cliente et au moins une ligne.', 'error');
+    if (!form.clientName.trim() || payloadItems.length === 0) return showToast('Renseignez le client et au moins une ligne.', 'error');
     setSaving(true);
     try {
       const created = await apiFetch('/admin/invoices', {
@@ -174,7 +174,7 @@ function NewInvoiceSheet({ reservations, fromReservation, onClose, onCreated }) 
         </select>
       </div>
       <div className="m-field">
-        <label htmlFor="m-inv-name">Nom de la cliente</label>
+        <label htmlFor="m-inv-name">Nom du client</label>
         <input id="m-inv-name" type="text" maxLength={200} value={form.clientName} onChange={update('clientName')} />
       </div>
       <div className="m-field-row">
