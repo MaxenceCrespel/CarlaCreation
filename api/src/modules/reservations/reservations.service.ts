@@ -16,7 +16,7 @@ import { MailService } from '../mail/mail.service';
 import { SettingsService } from '../settings/settings.service';
 import { DistanceService } from '../distance/distance.service';
 import { PushService } from '../push/push.service';
-import { PromotionsService } from '../promotions/promotions.service';
+import { isSingleUseCode, PromotionsService } from '../promotions/promotions.service';
 import { PaymentsService } from '../stripe/payments.service';
 import { StripeService } from '../stripe/stripe.service';
 import { RewardsService } from '../rewards/rewards.service';
@@ -331,13 +331,13 @@ export class ReservationsService {
 
     const { discounts, codePromotion } = await this.resolvePublicGuestDiscounts(guests, dto.promoCode, loggedInClientId);
 
-    // A fixed-euro reward code (loyalty points) comes off the guests that
+    // A fixed-euro code (loyalty points, admin bon) comes off the guests that
     // took the code (not the ones with their own rate), in order, never
     // below zero for any one prestation.
     let remainingFixedCents = codePromotion?.discount_cents ?? 0;
     // Remembered on each row that took a personal code, so cancelling the
     // booking can give exactly that code back.
-    const personalCodeId = codePromotion?.client_id != null ? codePromotion.id : null;
+    const personalCodeId = codePromotion && isSingleUseCode(codePromotion) ? codePromotion.id : null;
     const guestDiscounts = discounts.map((d, i) => {
       const rewardCodeId = d.codeApplied ? personalCodeId : null;
       if (remainingFixedCents <= 0 || !d.codeApplied) return { ...d, rewardCodeId, discountCents: 0 };
@@ -348,10 +348,10 @@ export class ReservationsService {
       return { ...d, rewardCodeId, discountCents: applied };
     });
 
-    // A personal reward code is consumed by the booking that uses it —
+    // A single-use code (personal reward, admin bon) is consumed by the booking that uses it —
     // claimed atomically before inserting, released if the insert fails.
     const consumedPersonalCodeId =
-      codePromotion?.client_id != null && guestDiscounts.some((d) => d.codeApplied) ? codePromotion.id : null;
+      codePromotion && isSingleUseCode(codePromotion) && guestDiscounts.some((d) => d.codeApplied) ? codePromotion.id : null;
     if (consumedPersonalCodeId !== null && !(await this.promotionsService.markUsed(consumedPersonalCodeId))) {
       throw new NotFoundException('Ce code promo a déjà été utilisé.');
     }

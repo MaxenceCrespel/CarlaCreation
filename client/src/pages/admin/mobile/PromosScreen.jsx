@@ -3,7 +3,8 @@ import { apiFetch } from '../../../api/client';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { useToast } from '../../../context/ToastContext';
 import { formatPrice } from '../../../utils/format';
-import { Badge, Empty, ErrorText, Fab, Loading, Sheet, Switch, TopBar } from './ui';
+import { Badge, Empty, ErrorText, Fab, Loading, Segmented, Sheet, Switch, TopBar } from './ui';
+import { isVoucher } from '../promotionUtils';
 
 const PERCENTS = [5, 10, 15, 20, 30];
 
@@ -15,10 +16,33 @@ function PromoSheet({ promotion, onClose, onSaved, onDeleted }) {
   const [percent, setPercent] = useState(String(promotion?.discount_percent ?? 10));
   const [requiresCode, setRequiresCode] = useState(promotion?.requires_code ?? false);
   const [code, setCode] = useState(promotion?.code ?? '');
+  const [kind, setKind] = useState('percent');
+  const [amountEuros, setAmountEuros] = useState('30');
+  const [expiresOn, setExpiresOn] = useState('');
   const [saving, setSaving] = useState(false);
+  const voucher = isNew && kind === 'voucher';
+
+  async function saveVoucher() {
+    const amountCents = Math.round(Number(String(amountEuros).replace(',', '.')) * 100);
+    if (!(amountCents >= 100)) return showToast('Indiquez un montant d’au moins 1 €.', 'error');
+    setSaving(true);
+    try {
+      const saved = await apiFetch('/admin/promotions', {
+        method: 'POST',
+        body: { label: label.trim(), amountCents, code: code.trim() || undefined, expiresOn: expiresOn || undefined },
+      });
+      showToast(`Bon créé : code ${saved.code}`, 'success');
+      onSaved(saved, true);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     if (!label.trim()) return showToast('Le libellé est requis.', 'error');
+    if (voucher) return saveVoucher();
     if (requiresCode && !code.trim()) return showToast('Un code est requis pour ce type de promotion.', 'error');
     const discountPercent = Math.min(100, Math.max(1, Number(percent) || 1));
     setSaving(true);
@@ -59,10 +83,44 @@ function PromoSheet({ promotion, onClose, onSaved, onDeleted }) {
       left={{ label: 'Annuler', onClick: onClose }}
       right={{ label: saving ? '…' : isNew ? 'Créer' : 'OK', onClick: save, disabled: saving }}
     >
+      {isNew && (
+        <div className="m-field">
+          <Segmented
+            label="Type de promotion"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'percent', label: 'Réduction en %' },
+              { value: 'voucher', label: 'Bon en €' },
+            ]}
+          />
+        </div>
+      )}
       <div className="m-field">
         <label htmlFor="m-promo-label">Libellé</label>
-        <input id="m-promo-label" type="text" maxLength={100} placeholder="Ex : Tarif étudiant" value={label} onChange={(e) => setLabel(e.target.value)} />
+        <input id="m-promo-label" type="text" maxLength={100} placeholder={voucher ? 'Ex : Concours Instagram' : 'Ex : Tarif étudiant'} value={label} onChange={(e) => setLabel(e.target.value)} />
       </div>
+      {voucher ? (
+        <>
+          <div className="m-field">
+            <label htmlFor="m-promo-amount">Montant (€)</label>
+            <input id="m-promo-amount" type="number" inputMode="decimal" min={1} max={1000} step="0.01" value={amountEuros} onChange={(e) => setAmountEuros(e.target.value)} />
+          </div>
+          <div className="m-field">
+            <label htmlFor="m-promo-code">Code (facultatif)</label>
+            <input id="m-promo-code" type="text" maxLength={30} autoCapitalize="characters" className="m-mono" placeholder="Ex : CONCOURS30" value={code} onChange={(e) => setCode(e.target.value)} />
+          </div>
+          <div className="m-field">
+            <label htmlFor="m-promo-expires">Valable jusqu'au (facultatif)</label>
+            <input id="m-promo-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+          </div>
+          <p className="m-muted m-small">
+            Utilisable une seule fois : la personne saisit le code en réservant, le montant est déduit. Si la réservation est
+            annulée, le bon redevient utilisable. Sans code choisi, un code est généré.
+          </p>
+        </>
+      ) : (
+      <>
       <div className="m-field">
         <span className="m-label">Réduction</span>
         <div className="m-percents">
@@ -92,6 +150,8 @@ function PromoSheet({ promotion, onClose, onSaved, onDeleted }) {
           <label htmlFor="m-promo-code">Code</label>
           <input id="m-promo-code" type="text" maxLength={30} autoCapitalize="characters" className="m-mono" placeholder="Ex : BIENVENUE10" value={code} onChange={(e) => setCode(e.target.value)} />
         </div>
+      )}
+      </>
       )}
       {!isNew && <button type="button" className="m-link m-link-danger" onClick={remove}>Supprimer la promotion</button>}
     </Sheet>
@@ -130,8 +190,22 @@ export default function PromosScreen({ onBack }) {
     }
   }
 
-  const general = (promotions ?? []).filter((p) => p.client_id == null);
+  const general = (promotions ?? []).filter((p) => p.client_id == null && !isVoucher(p));
+  const vouchers = (promotions ?? []).filter(isVoucher);
   const personal = (promotions ?? []).filter((p) => p.client_id != null);
+
+  async function shareCode(p) {
+    const text = `Votre bon de ${formatPrice(p.discount_cents)} chez Carla Création : code ${p.code}, à saisir en réservant sur carlacreation.fr`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(p.code);
+        showToast(`Code ${p.code} copié.`, 'success');
+      }
+    } catch {
+      // partage annulé
+    }
+  }
 
   return (
     <div className="m-screen">
@@ -159,6 +233,33 @@ export default function PromosScreen({ onBack }) {
         </div>
       )}
       {general.length > 0 && <p className="m-hint">Touchez une promotion pour la modifier ou la supprimer.</p>}
+
+      {vouchers.length > 0 && (
+        <section className="m-section">
+          <h2 className="m-eyebrow">Bons en euros (usage unique)</h2>
+          <div className="m-card m-list">
+            {vouchers.map((p) => {
+              const expired = p.expires_at && new Date(p.expires_at) < new Date();
+              const state = p.used_at ? 'Utilisé' : expired ? 'Expiré' : p.active ? 'Actif' : 'Désactivé';
+              return (
+                <div key={p.id} className="m-list-item m-promo-row">
+                  <span className="m-grow">
+                    <strong className="m-ellipsis">{p.label}</strong>
+                    <span className="m-muted m-ellipsis">
+                      <span className="m-mono">{p.code}</span> · {formatPrice(p.discount_cents)}
+                      {!p.used_at && p.expires_at ? ` · jusqu'au ${new Date(p.expires_at).toLocaleDateString('fr-FR')}` : ''}
+                    </span>
+                  </span>
+                  <Badge tone={state === 'Actif' ? 'ok' : 'neutral'}>{state}</Badge>
+                  {state === 'Actif' && <button type="button" className="m-link m-link-sm" onClick={() => shareCode(p)}>Partager</button>}
+                  {!p.used_at && <Switch checked={p.active} label={`Activer le bon ${p.code}`} onChange={() => toggle(p)} />}
+                  <button type="button" className="m-link m-link-sm m-link-danger" onClick={() => removePersonal(p)}>Suppr.</button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {personal.length > 0 && (
         <section className="m-section">

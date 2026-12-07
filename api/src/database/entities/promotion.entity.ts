@@ -4,8 +4,8 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Update
 // code = null) that the client picks from a dropdown at booking time, or a
 // "code promo" (requires_code = true) that the client types in — see
 // ReservationsService.resolvePublicPromotion for how each is validated.
-// Percentage-only (no fixed-amount discounts) — matches every example
-// given for this feature ("10% étudiant", a welcome code).
+// Percentage, or a fixed euro amount (discount_cents) for reward codes and
+// for the admin's "bons en euros" (concours, cadeau).
 @Entity('promotions')
 export class Promotion {
   @PrimaryGeneratedColumn()
@@ -36,6 +36,12 @@ export class Promotion {
 
   @Column({ type: 'timestamptz', nullable: true })
   used_at: Date | null;
+
+  // Bon en euros créé dans l'admin (concours, cadeau) : valable une seule
+  // fois, pour n'importe qui (pas de compte requis, contrairement à
+  // client_id). Consommé et rendu comme un code personnel (used_at).
+  @Column({ default: false })
+  single_use: boolean;
 
   // Fixed euro amount instead of a percentage (loyalty-points rewards).
   // When set, discount_percent is 0.

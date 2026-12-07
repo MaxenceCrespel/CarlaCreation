@@ -19,6 +19,22 @@ function generateRandomCode(): string {
   return code;
 }
 
+// Un code qui ne sert qu'une fois : code personnel (fidélité, anniversaire)
+// ou bon en euros créé dans l'admin.
+export function isSingleUseCode(p: Pick<Promotion, 'client_id' | 'single_use'>): boolean {
+  return p.client_id != null || p.single_use === true;
+}
+
+const SINGLE_USE_SQL = '(client_id IS NOT NULL OR single_use = true)';
+
+async function uniqueRandomCode(repo: Repository<Promotion>): Promise<string> {
+  let code = generateRandomCode();
+  for (let attempts = 1; attempts < 5 && (await repo.findOne({ where: { code } })); attempts += 1) {
+    code = generateRandomCode();
+  }
+  return code;
+}
+
 @Injectable()
 export class PromotionsService {
   constructor(@InjectRepository(Promotion) private readonly promotionRepo: Repository<Promotion>) {}
@@ -58,10 +74,10 @@ export class PromotionsService {
     return (result.affected ?? 0) > 0;
   }
 
-  // A personal code is spent by the booking that uses it: when that booking
-  // is cancelled/refused/deleted the code goes back to its owner, and is spent
-  // again if the booking is revived. Shared admin codes (no client_id) have no
-  // single-use state, so they are never touched.
+  // A single-use code (personal reward or admin bon) is spent by the booking
+  // that uses it: when that booking is cancelled/refused/deleted the code
+  // comes back, and is spent again if the booking is revived. Shared admin
+  // codes have no single-use state, so they are never touched.
   // `extendIfExpired` is for cancellations the client did not choose (the
   // salon refused, cancelled or deleted the booking): a code that ran out
   // meanwhile comes back for one more month rather than being lost to the
@@ -78,7 +94,7 @@ export class PromotionsService {
           ? { used_at: null, expires_at: () => `CASE WHEN expires_at IS NOT NULL AND expires_at < now() THEN now() + interval '1 month' ELSE expires_at END` }
           : { used_at: null },
       )
-      .where('id IN (:...ids) AND client_id IS NOT NULL AND used_at IS NOT NULL', { ids: promotionIds })
+      .where(`id IN (:...ids) AND ${SINGLE_USE_SQL} AND used_at IS NOT NULL`, { ids: promotionIds })
       .execute();
   }
 
@@ -88,7 +104,7 @@ export class PromotionsService {
       .createQueryBuilder()
       .update(Promotion)
       .set({ used_at: () => 'now()' })
-      .where('id IN (:...ids) AND client_id IS NOT NULL AND used_at IS NULL', { ids: promotionIds })
+      .where(`id IN (:...ids) AND ${SINGLE_USE_SQL} AND used_at IS NULL`, { ids: promotionIds })
       .execute();
   }
 
@@ -111,14 +127,7 @@ export class PromotionsService {
     opts: { amountCents?: number; expiresAt?: Date; manager?: EntityManager } = {},
   ): Promise<Promotion> {
     const repo = opts.manager ? opts.manager.getRepository(Promotion) : this.promotionRepo;
-    let code: string;
-    let attempts = 0;
-    do {
-      code = generateRandomCode();
-      attempts += 1;
-      const existing = await repo.findOne({ where: { code } });
-      if (!existing) break;
-    } while (attempts < 5);
+    const code = await uniqueRandomCode(repo);
 
     const promotion = repo.create({
       label,
@@ -134,6 +143,8 @@ export class PromotionsService {
   }
 
   async create(dto: CreatePromotionDto): Promise<Promotion> {
+    if (dto.amountCents !== undefined) return this.createVoucher(dto);
+    if (dto.discountPercent === undefined) throw new BadRequestException('Indiquez un pourcentage de réduction.');
     const requiresCode = dto.requiresCode ?? false;
     if (requiresCode && !dto.code) {
       throw new BadRequestException('Un code est requis pour ce type de promotion.');
@@ -154,12 +165,42 @@ export class PromotionsService {
     return this.promotionRepo.save(promotion);
   }
 
+  // Bon en euros (concours, cadeau) : un code à usage unique, valable pour
+  // n'importe qui, avec une date limite facultative. Sans code fourni, un
+  // code aléatoire facile à recopier est généré.
+  private async createVoucher(dto: CreatePromotionDto): Promise<Promotion> {
+    const code = dto.code?.trim() ? normalizeCode(dto.code) : await uniqueRandomCode(this.promotionRepo);
+    const existing = await this.promotionRepo.findOne({ where: { code } });
+    if (existing) throw new ConflictException('Ce code promo existe déjà.');
+
+    let expiresAt: Date | null = null;
+    if (dto.expiresOn) {
+      // Valable jusqu'à la fin de ce jour, heure de Paris (TZ du serveur).
+      expiresAt = new Date(`${dto.expiresOn}T23:59:59.999`);
+      if (Number.isNaN(expiresAt.getTime())) throw new BadRequestException("Date d'expiration invalide.");
+      if (expiresAt.getTime() < Date.now()) throw new BadRequestException("La date d'expiration est déjà passée.");
+    }
+
+    const promotion = this.promotionRepo.create({
+      label: dto.label.trim(),
+      discount_percent: 0,
+      discount_cents: dto.amountCents!,
+      requires_code: true,
+      code,
+      active: true,
+      single_use: true,
+      expires_at: expiresAt,
+    });
+    return this.promotionRepo.save(promotion);
+  }
+
   async update(id: number, dto: UpdatePromotionDto): Promise<Promotion> {
     const promotion = await this.promotionRepo.findOne({ where: { id } });
     if (!promotion) throw new NotFoundException('Promotion introuvable.');
 
     if (dto.label !== undefined) promotion.label = dto.label.trim();
-    if (dto.discountPercent !== undefined) promotion.discount_percent = dto.discountPercent;
+    // Un montant en euros reste un montant : pas de pourcentage dessus.
+    if (dto.discountPercent !== undefined && !promotion.discount_cents) promotion.discount_percent = dto.discountPercent;
     if (dto.active !== undefined) promotion.active = dto.active;
     if (dto.code !== undefined && promotion.requires_code) {
       const normalized = normalizeCode(dto.code);

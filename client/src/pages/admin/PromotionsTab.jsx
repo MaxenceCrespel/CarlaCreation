@@ -3,8 +3,19 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { formatPrice } from '../../utils/format';
+import { isVoucher } from './promotionUtils';
 
-const EMPTY_FORM = { label: '', discountPercent: '10', requiresCode: false, code: '' };
+const EMPTY_FORM = { kind: 'percent', label: '', discountPercent: '10', requiresCode: false, code: '', amountEuros: '30', expiresOn: '' };
+
+function formatDay(iso) {
+  return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function codeState(p) {
+  if (p.used_at) return 'Utilisé';
+  if (p.expires_at && new Date(p.expires_at) < new Date()) return 'Expiré';
+  return p.active ? 'Active' : 'Désactivée';
+}
 
 function AddPromotionForm({ onCreated, onCancel }) {
   const showToast = useToast();
@@ -15,9 +26,33 @@ function AddPromotionForm({ onCreated, onCancel }) {
     return (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
   }
 
+  const isVoucherForm = form.kind === 'voucher';
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.label.trim()) return;
+    if (isVoucherForm) {
+      const amountCents = Math.round(Number(String(form.amountEuros).replace(',', '.')) * 100);
+      if (!(amountCents >= 100)) {
+        showToast('Indiquez un montant d’au moins 1 €.', 'error');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const created = await apiFetch('/admin/promotions', {
+          method: 'POST',
+          body: { label: form.label.trim(), amountCents, code: form.code.trim() || undefined, expiresOn: form.expiresOn || undefined },
+        });
+        onCreated(created);
+        setForm(EMPTY_FORM);
+        showToast(`Bon créé : code ${created.code}`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (form.requiresCode && !form.code.trim()) {
       showToast('Un code est requis pour ce type de promotion.', 'error');
       return;
@@ -46,6 +81,41 @@ function AddPromotionForm({ onCreated, onCancel }) {
   return (
     <form className="card" onSubmit={handleSubmit} style={{ marginBottom: 24 }}>
       <h2>Ajouter une promotion</h2>
+      <div className="form-row">
+        <label htmlFor="promo-kind">Type</label>
+        <select id="promo-kind" value={form.kind} onChange={update('kind')}>
+          <option value="percent">Réduction en % (tarif ou code promo)</option>
+          <option value="voucher">Bon en euros, usage unique (concours, cadeau)</option>
+        </select>
+      </div>
+      {isVoucherForm ? (
+        <>
+          <div className="form-row four-col">
+            <div>
+              <label htmlFor="promo-label">Libellé</label>
+              <input type="text" id="promo-label" required maxLength={100} placeholder="Ex : Concours Instagram" value={form.label} onChange={update('label')} />
+            </div>
+            <div>
+              <label htmlFor="promo-amount">Montant (€)</label>
+              <input type="number" id="promo-amount" min={1} max={1000} step="0.01" value={form.amountEuros} onChange={update('amountEuros')} />
+            </div>
+            <div>
+              <label htmlFor="promo-code">Code (facultatif)</label>
+              <input type="text" id="promo-code" maxLength={30} placeholder="Ex : CONCOURS30" value={form.code} onChange={update('code')} />
+            </div>
+            <div>
+              <label htmlFor="promo-expires">Valable jusqu'au (facultatif)</label>
+              <input type="date" id="promo-expires" value={form.expiresOn} onChange={update('expiresOn')} />
+            </div>
+          </div>
+          <p className="form-hint">
+            Le bon ne sert qu'une fois : la personne saisit le code en réservant, et le montant est déduit, que ce soit
+            pour payer sur place ou en ligne. Si cette réservation est annulée, le bon redevient utilisable. Sans code
+            choisi, un code est généré.
+          </p>
+        </>
+      ) : (
+      <>
       <div className="form-row four-col">
         <div>
           <label htmlFor="promo-label">Libellé</label>
@@ -77,6 +147,8 @@ function AddPromotionForm({ onCreated, onCancel }) {
         Sans code : le client choisit ce tarif dans un menu au moment de réserver (ex : tarif étudiant).
         Avec code : le client doit saisir ce code exact pour que la réduction s'applique.
       </p>
+      </>
+      )}
       <div className="manual-reservation-form-actions">
         <button type="submit" className="btn btn-primary" disabled={submitting}>
           {submitting ? 'Ajout…' : 'Ajouter'}
@@ -118,19 +190,34 @@ function PromotionRow({ promotion, onSave, onRemove }) {
     }
   }
 
-  // Personal reward codes (loyalty redemptions, birthday) are issued
-  // automatically to one client — shown read-only, only (de)activation.
-  if (promotion.client_id != null) {
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(promotion.code);
+      showToast(`Code ${promotion.code} copié.`, 'success');
+    } catch {
+      showToast(`Code : ${promotion.code}`, 'success');
+    }
+  }
+
+  // Single-use codes: personal rewards (loyalty, birthday), issued
+  // automatically to one client, and the admin's bons en euros — shown
+  // read-only, only (de)activation.
+  if (promotion.client_id != null || isVoucher(promotion)) {
     const amount = promotion.discount_cents ? formatPrice(promotion.discount_cents) : `${promotion.discount_percent}%`;
-    const state = promotion.used_at ? 'Utilisé' : promotion.expires_at && new Date(promotion.expires_at) < new Date() ? 'Expiré' : promotion.active ? 'Active' : 'Désactivée';
+    const state = codeState(promotion);
     return (
       <tr>
         <td data-label="Libellé">{promotion.label}</td>
-        <td data-label="Type">Code personnel (usage unique)</td>
+        <td data-label="Type">{isVoucher(promotion) ? 'Bon en euros (usage unique)' : 'Code personnel (usage unique)'}</td>
         <td data-label="Code">{promotion.code}</td>
         <td data-label="Réduction">{amount}</td>
-        <td data-label="Statut"><span className={`status-badge ${state === 'Active' ? 'status-confirmed' : 'status-cancelled'}`}>{state}</span></td>
+        <td data-label="Statut">
+          <span className={`status-badge ${state === 'Active' ? 'status-confirmed' : 'status-cancelled'}`}>{state}</span>
+          {promotion.used_at && <div className="row-addons">le {formatDay(promotion.used_at)}</div>}
+          {!promotion.used_at && promotion.expires_at && <div className="row-addons">jusqu'au {formatDay(promotion.expires_at)}</div>}
+        </td>
         <td className="row-actions">
+          {isVoucher(promotion) && !promotion.used_at && <button type="button" onClick={copyCode}>Copier le code</button>}
           <button type="button" onClick={toggleActive}>{promotion.active ? 'Désactiver' : 'Activer'}</button>
           <button type="button" className="danger" onClick={() => onRemove(promotion.id)}>Supprimer</button>
         </td>

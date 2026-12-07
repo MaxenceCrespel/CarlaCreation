@@ -518,7 +518,7 @@ export function AddReservationForm({ onCreated, onCancel, initial }) {
               <label htmlFor="manual-promotion">Promotion</label>
               <select id="manual-promotion" value={form.promotionId} onChange={update('promotionId')}>
                 <option value="">Aucune</option>
-                {promotions.filter((p) => p.active).map((p) => (
+                {promotions.filter((p) => p.active && !p.discount_cents).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label} (-{p.discount_percent}%){p.requires_code ? ` — code ${p.code}` : ''}
                   </option>
@@ -754,7 +754,7 @@ export function EditReservationModal({ reservation, onClose, onSaved }) {
             <label htmlFor="edit-promotion">Promotion (optionnel)</label>
             <select id="edit-promotion" value={form.promotionId} onChange={update('promotionId')}>
               <option value="">Aucune</option>
-              {promotions.filter((p) => p.active || String(p.id) === form.promotionId).map((p) => (
+              {promotions.filter((p) => (p.active && !p.discount_cents) || String(p.id) === form.promotionId).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label} (-{p.discount_percent}%){p.requires_code ? ` — code ${p.code}` : ''}
                 </option>
