@@ -90,6 +90,13 @@ describe('QuietDaysService', () => {
     expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO quiet_day_notifications'), ['2099-03-12', expect.stringContaining('tache-avis-repondre')]);
   });
 
+  it('forgets the record when the push fails, so the day is not lost', async () => {
+    const { service, pushService, dataSource } = makeService({ ranges: FULL_DAY, bookings: [] });
+    pushService.notifyAdmins.mockRejectedValueOnce(new Error('push down'));
+    await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));
+    expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM quiet_day_notifications'), ['2099-03-12']);
+  });
+
   it('sends at most one notification per day', async () => {
     const { service, pushService } = makeService({ ranges: FULL_DAY, bookings: [], alreadySent: true });
     await service.notifyQuietToday(new Date('2099-03-12T08:00:00'));

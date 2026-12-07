@@ -218,7 +218,14 @@ export class QuietDaysService {
       );
       if (inserted.length === 0) return; // déjà envoyée aujourd'hui
 
-      await this.pushService.notifyAdmins({ ...quietDayMessage(load, idea, task), url: '/admin' });
+      try {
+        await this.pushService.notifyAdmins({ ...quietDayMessage(load, idea, task), url: '/admin' });
+      } catch (err) {
+        // Pas envoyée : on oublie l'enregistrement, pour ne pas perdre la
+        // notification du jour ni compter ces idées comme déjà proposées.
+        await this.dataSource.query(`DELETE FROM quiet_day_notifications WHERE date = $1`, [load.date]);
+        throw err;
+      }
     } catch (err) {
       this.logger.error(`Quiet-day notification failed: ${(err as Error).message}`);
     }
