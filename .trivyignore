@@ -40,3 +40,16 @@ CVE-2026-140246
 CVE-2026-140247
 CVE-2026-140249
 CVE-2026-140250
+
+# tar 7.5.21, même copie vendue DANS npm que ci-dessus (CVE-2026-140118 et
+# CVE-2026-140119, HIGH, corrigées en tar 8.0.0 seulement). Statut du
+# correctif au 2026-12-08, d'après le registre npm : tar@latest = 8.1.5, mais
+# npm@latest (12.2.3) déclare toujours dependencies.tar = ^7.5.22, donc le
+# correctif 8.x est incompatible avec npm tel que publié (voir le test
+# d'échange avec tar 8.1.2 plus haut). Pas atteignable en production : le
+# conteneur n'utilise npm que pour `npm run migration:run` / `npm run
+# backup`, qui ne créent ni n'extraient d'archive tar, et aucun code
+# applicatif n'appelle ce tar. Revenir dès que npm publie une version qui
+# dépend de tar 8 — vérifier `npm view npm@latest dependencies.tar`.
+CVE-2026-140118
+CVE-2026-140119
