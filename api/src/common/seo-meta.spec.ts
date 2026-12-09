@@ -1,4 +1,4 @@
-import { isUnknownRoute, renderSeoHtml } from './seo-meta';
+import { acceptsHtml, isUnknownRoute, renderSeoHtml } from './seo-meta';
 
 const TEMPLATE = `<!doctype html><html><head>
 <title>Accueil</title>
@@ -56,5 +56,19 @@ describe('renderSeoHtml', () => {
     for (const p of ['/', '/services', '/admin', '/cgv', '/mon-rendez-vous/abc', '/api/services', '/uploads/x', '/healthz', '/favicon.svg', '/assets/index-abc.js']) {
       expect(isUnknownRoute(p)).toBe(false);
     }
+  });
+});
+
+describe('acceptsHtml', () => {
+  it('serves the full page to browsers and to robots that accept anything', () => {
+    expect(acceptsHtml('text/html,application/xhtml+xml,*/*;q=0.8')).toBe(true);
+    expect(acceptsHtml('*/*')).toBe(true);
+    expect(acceptsHtml(undefined)).toBe(true);
+    expect(acceptsHtml('')).toBe(true);
+  });
+
+  it('leaves non-HTML requests (JSON, images) to the default handling', () => {
+    expect(acceptsHtml('application/json')).toBe(false);
+    expect(acceptsHtml('image/avif,image/webp')).toBe(false);
   });
 });

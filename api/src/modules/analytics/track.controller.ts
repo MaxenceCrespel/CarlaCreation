@@ -33,7 +33,7 @@ export class TrackController {
       });
     }
 
-    const source = classifySource(req.get('referer') ?? undefined, config.PUBLIC_ORIGIN);
+    const source = classifySource(dto.referrer || undefined, config.PUBLIC_ORIGIN);
     const device = classifyDevice(req.get('user-agent') ?? undefined);
     await this.analyticsService.record(dto.path, visitorId, source, device, normalizeCampaign(dto.source));
   }

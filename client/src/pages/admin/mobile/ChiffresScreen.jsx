@@ -26,7 +26,7 @@ const EXPLAIN = {
   bounce: ['Taux de rebond', "La part des visites où la personne repart après une seule page. Un taux élevé peut vouloir dire que la page d'arrivée ne répond pas à ce qu'elle cherchait.", ''],
   traffic: ['Fréquentation', 'Les visites jour par jour (ou semaine par semaine sur 3 mois). Touchez une barre : tous les chiffres de la page portent alors sur ce jour (ou cette semaine).', ''],
   pages: ['Pages les plus vues', 'Les pages les plus consultées sur la période.', ''],
-  provenance: ['Provenance', "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Recherche Google, Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.", ''],
+  provenance: ['Provenance', "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Moteurs de recherche, Assistants IA (ChatGPT, Gemini, Perplexity…), Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.", ''],
   devices: ['Appareils', 'Le type d’appareil utilisé : la plupart des visiteurs viennent sur téléphone.', ''],
 };
 

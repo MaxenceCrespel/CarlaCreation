@@ -99,12 +99,19 @@ export function renderSeoHtml(template: string, urlPath: string): string | null 
 // navigateur, de toute façon en noindex).
 export const isPrerenderedRoute = (urlPath: string): boolean => Boolean(PUBLIC[urlPath]);
 
+// Une page est servie en HTML complet dès qu'on ne refuse pas le HTML :
+// certains robots (moteurs de recherche IA, aperçus de liens) demandent
+// « */* » ou rien du tout, et recevaient sinon la coquille vide de l'appli.
+export function acceptsHtml(accept: string | undefined): boolean {
+  return !accept || accept.includes('text/html') || accept.includes('*/*');
+}
+
 export function seoMetaMiddleware(clientDist: string) {
   const indexPath = path.join(clientDist, 'index.html');
   const ssrDir = path.join(clientDist, '..', 'dist-ssr');
   let template: string | null = null;
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    if (req.method !== 'GET' || !(req.headers.accept ?? '').includes('text/html')) return next();
+    if (req.method !== 'GET' || !acceptsHtml(req.headers.accept)) return next();
     try {
       template ??= fs.readFileSync(indexPath, 'utf8');
       const urlPath = req.path.replace(/\/+$/, '') || '/';

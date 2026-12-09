@@ -35,7 +35,7 @@ const EXPLANATIONS = {
   },
   provenance: {
     title: 'Provenance',
-    text: "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Recherche Google, Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.",
+    text: "Comment les visiteurs arrivent sur le site. Instagram, Facebook, Fiche Google… : arrivés par un lien marqué (?source=…), c'est certain, avec les réservations qui ont suivi. Moteurs de recherche, Assistants IA (ChatGPT, Gemini, Perplexity…), Réseaux sociaux, Autres sites : déduit du site d'où vient la personne. Accès direct : adresse tapée, favori, QR code, ou appli qui ne dit pas d'où elle vient. Chaque visite n'est comptée qu'une fois.",
   },
   appareils: {
     title: 'Appareils',

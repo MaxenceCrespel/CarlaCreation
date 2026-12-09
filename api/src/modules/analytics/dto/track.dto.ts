@@ -10,4 +10,12 @@ export class TrackPageViewDto {
   @IsOptional()
   @IsString()
   source?: string;
+
+  // document.referrer de la page d'arrivée : seul le type de site (moteur,
+  // réseau, assistant IA…) en est gardé, jamais l'adresse elle-même. La
+  // requête de suivi ne porte pas cette information en en-tête : le site
+  // envoie Referrer-Policy: no-referrer.
+  @IsOptional()
+  @IsString()
+  referrer?: string;
 }

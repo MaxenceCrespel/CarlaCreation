@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-export type TrafficSource = 'search' | 'direct' | 'social' | 'other';
+export type TrafficSource = 'search' | 'ai' | 'direct' | 'social' | 'other';
 export type DeviceType = 'mobile' | 'desktop' | 'tablet';
 
 // One row per public-page view, for the admin's own "Visiteurs" dashboard.

@@ -12,7 +12,7 @@ export function usePageViewTracking() {
   const location = useLocation();
 
   useEffect(() => {
-    apiFetch('/track', { method: 'POST', body: { path: location.pathname, source: getCampaign() ?? undefined } }).catch(() => {
+    apiFetch('/track', { method: 'POST', body: { path: location.pathname, source: getCampaign() ?? undefined, referrer: document.referrer || undefined } }).catch(() => {
       // Tracking is best-effort — never let it surface as an error to the visitor.
     });
   }, [location.pathname]);
