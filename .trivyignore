@@ -15,28 +15,3 @@
 CVE-2026-77037
 CVE-2026-77078
 CVE-2026-82333
-
-# tar 7.5.21, vendored INSIDE npm itself (/usr/local/lib/node_modules/npm,
-# see the vendored-copy swap in api/Dockerfile) — not an app dependency.
-# The fix is tar 8.x, but npm (12.2.3, latest as of 2026-12-04) still
-# requires tar ^7: tested with tar 8.1.2 swapped in, `npm install` breaks
-# silently. Not reachable in production: the container only uses npm for
-# `npm run migration:run` / `npm run backup`, which never create or extract
-# a tar archive. Remove these lines once npm ships with tar 8 — check
-# `npm view npm@latest dependencies.tar`.
-CVE-2026-140229
-CVE-2026-140230
-CVE-2026-140231
-CVE-2026-140234
-CVE-2026-140235
-CVE-2026-140236
-CVE-2026-140238
-CVE-2026-140239
-CVE-2026-140240
-CVE-2026-140242
-CVE-2026-140244
-CVE-2026-140245
-CVE-2026-140246
-CVE-2026-140247
-CVE-2026-140249
-CVE-2026-140250
