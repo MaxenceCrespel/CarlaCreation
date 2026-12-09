@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Client, normalizeClientName } from '../../database/entities/client.entity';
 import { Reservation } from '../../database/entities/reservation.entity';
 import { REWARD_TIERS } from '../rewards/loyalty.constants';
@@ -176,8 +176,9 @@ export class ClientsService {
     return rows.map((r) => ({ name: r.client_name, email: r.client_email, phone: r.client_phone }));
   }
 
-  async create(dto: CreateClientDto): Promise<Omit<Client, 'password_hash'> & { hasAccount: boolean }> {
-    const client = this.clientRepo.create({
+  async create(dto: CreateClientDto, manager?: EntityManager): Promise<Omit<Client, 'password_hash'> & { hasAccount: boolean }> {
+    const repo = manager ? manager.getRepository(Client) : this.clientRepo;
+    const client = repo.create({
       name: dto.name.trim(),
       normalized_name: normalizeClientName(dto.name),
       phone: dto.phone?.trim() ?? '',
@@ -185,16 +186,21 @@ export class ClientsService {
       notes: dto.notes?.trim() ?? '',
       birthdate: dto.birthdate ?? null,
     });
-    return sanitizeClient(await this.clientRepo.save(client));
+    return sanitizeClient(await repo.save(client));
   }
 
   async createAndLink(dto: CreateAndLinkClientDto): Promise<Omit<Client, 'password_hash'> & { hasAccount: boolean }> {
     const reservation = await this.reservationRepo.findOne({ where: { id: dto.reservationId } });
     if (!reservation) throw new NotFoundException('Réservation introuvable.');
 
-    const client = await this.create(dto);
-    await this.reservationRepo.update({ id: dto.reservationId }, { client_id: client.id });
-    await this.rewardsService.syncPurchasePoints(dto.reservationId);
+    // Une seule transaction : si le lien est refusé (points déjà échangés
+    // par l'ancienne fiche), la nouvelle fiche n'est pas créée pour rien.
+    const client = await this.dataSource.transaction(async (manager) => {
+      const created = await this.create(dto, manager);
+      await this.setReservationClient(manager, dto.reservationId, created.id);
+      return created;
+    });
+    await this.rewardsService.awardIfCompleted(dto.reservationId);
     return client;
   }
 
@@ -228,14 +234,19 @@ export class ClientsService {
     const client = await this.clientRepo.findOne({ where: { id: clientId } });
     if (!client) throw new NotFoundException('Fiche client introuvable.');
 
-    const result = await this.reservationRepo.update({ id: reservationId }, { client_id: clientId });
-    if (result.affected === 0) throw new NotFoundException('Réservation introuvable.');
-    await this.rewardsService.syncPurchasePoints(reservationId);
+    await this.dataSource.transaction((manager) => this.setReservationClient(manager, reservationId, clientId));
+    await this.rewardsService.awardIfCompleted(reservationId);
   }
 
   async unlink(reservationId: number): Promise<void> {
-    const result = await this.reservationRepo.update({ id: reservationId }, { client_id: null });
+    await this.dataSource.transaction((manager) => this.setReservationClient(manager, reservationId, null));
+  }
+
+  // Change la fiche d'un rendez-vous ; ses points de fidélité suivent (voir
+  // RewardsService.releasePurchasePoints, qui peut refuser).
+  private async setReservationClient(manager: EntityManager, reservationId: number, clientId: number | null): Promise<void> {
+    const result = await manager.update(Reservation, { id: reservationId }, { client_id: clientId });
     if (result.affected === 0) throw new NotFoundException('Réservation introuvable.');
-    await this.rewardsService.syncPurchasePoints(reservationId);
+    await this.rewardsService.releasePurchasePoints(manager, reservationId, clientId);
   }
 }

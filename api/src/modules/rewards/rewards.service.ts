@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Client } from '../../database/entities/client.entity';
 import { MailService } from '../mail/mail.service';
 import { PromotionsService } from '../promotions/promotions.service';
@@ -65,27 +65,51 @@ export class RewardsService {
     }
   }
 
-  // Called when the admin links, re-links or unlinks a reservation's fiche.
-  // Points are only earned at "completed", so a reservation completed
-  // before being linked would otherwise never pay out. Keeps its purchase
-  // points with whoever it is linked to now: earned on a late link, moved on
-  // a re-link, removed on unlink. Never throws, like onReservationsCompleted.
-  async syncPurchasePoints(reservationId: number): Promise<void> {
+  // Lien / déliaison d'un rendez-vous par l'admin, DANS la transaction qui
+  // change reservations.client_id (appel après cette mise à jour). Les points
+  // d'un rendez-vous terminé suivent sa fiche : déplacés vers la nouvelle,
+  // retirés s'il est délié. Refusé si l'ancienne fiche les a déjà dépensés
+  // (son solde passerait en négatif alors que son bon reste valable) : le
+  // contrôle se fait sous le même verrou que redeem(), donc un échange
+  // simultané ne peut pas passer entre les deux.
+  async releasePurchasePoints(manager: EntityManager, reservationId: number, newClientId: number | null): Promise<void> {
+    const key = `purchase:${reservationId}`;
+    const [row]: { client_id: number; points: number }[] = await manager.query(
+      `SELECT client_id, points FROM loyalty_points WHERE dedupe_key = $1`,
+      [key],
+    );
+    if (!row || row.client_id === newClientId) return;
+
+    await manager.query(`SELECT id FROM clients WHERE id = $1 FOR UPDATE`, [row.client_id]);
+    const [{ total }]: { total: string }[] = await manager.query(
+      `SELECT COALESCE(SUM(points), 0)::int AS total FROM loyalty_points WHERE client_id = $1`,
+      [row.client_id],
+    );
+    if (Number(total) - row.points < 0) {
+      throw new BadRequestException(
+        `Les ${row.points} points de ce rendez-vous ont déjà été échangés par la fiche actuelle : il ne peut plus être délié ni changé de fiche.`,
+      );
+    }
+    if (newClientId == null) {
+      await manager.query(`DELETE FROM loyalty_points WHERE dedupe_key = $1`, [key]);
+    } else {
+      await manager.query(`UPDATE loyalty_points SET client_id = $1 WHERE dedupe_key = $2`, [newClientId, key]);
+    }
+  }
+
+  // Après le lien (transaction validée) : un rendez-vous déjà terminé au
+  // moment où on le lie n'avait rien rapporté, puisque les points sont
+  // crédités au passage à « Terminé ». Mêmes règles que
+  // onReservationsCompleted (calcul, clé unique, parrainage) ; ne lève jamais.
+  async awardIfCompleted(reservationId: number): Promise<void> {
     try {
       const [r]: { status: string; client_id: number | null }[] = await this.dataSource.query(
         `SELECT status, client_id FROM reservations WHERE id = $1`,
         [reservationId],
       );
-      if (!r || r.status !== 'completed') return;
-      const key = `purchase:${reservationId}`;
-      if (r.client_id == null) {
-        await this.dataSource.query(`DELETE FROM loyalty_points WHERE dedupe_key = $1`, [key]);
-        return;
-      }
-      await this.dataSource.query(`UPDATE loyalty_points SET client_id = $1 WHERE dedupe_key = $2`, [r.client_id, key]);
-      await this.onReservationsCompleted([reservationId]);
+      if (r?.status === 'completed' && r.client_id != null) await this.onReservationsCompleted([reservationId]);
     } catch (err) {
-      this.logger.error(`Points sync failed for reservation ${reservationId}: ${(err as Error).message}`);
+      this.logger.error(`Late points award failed for reservation ${reservationId}: ${(err as Error).message}`);
     }
   }
 

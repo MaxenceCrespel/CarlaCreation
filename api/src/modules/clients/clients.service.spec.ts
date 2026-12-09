@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ClientsService } from './clients.service';
 import { Client } from '../../database/entities/client.entity';
 import { Reservation } from '../../database/entities/reservation.entity';
@@ -11,7 +11,8 @@ describe('ClientsService', () => {
   let clientRepo: { find: jest.Mock; findOne: jest.Mock; create: jest.Mock; save: jest.Mock; delete: jest.Mock };
   let reservationRepo: { findOne: jest.Mock; update: jest.Mock };
   let dataSource: { query: jest.Mock; transaction: jest.Mock };
-  let rewardsService: { syncPurchasePoints: jest.Mock };
+  let rewardsService: { releasePurchasePoints: jest.Mock; awardIfCompleted: jest.Mock };
+  let manager: { update: jest.Mock; getRepository: jest.Mock; query: jest.Mock };
 
   beforeEach(async () => {
     clientRepo = {
@@ -22,8 +23,9 @@ describe('ClientsService', () => {
       delete: jest.fn(),
     };
     reservationRepo = { findOne: jest.fn(), update: jest.fn() };
-    rewardsService = { syncPurchasePoints: jest.fn() };
-    dataSource = { query: jest.fn(), transaction: jest.fn((fn) => fn({ query: jest.fn().mockResolvedValue([{ email: '' }]) })) };
+    rewardsService = { releasePurchasePoints: jest.fn(), awardIfCompleted: jest.fn() };
+    manager = { update: jest.fn().mockResolvedValue({ affected: 1 }), getRepository: jest.fn(() => clientRepo), query: jest.fn().mockResolvedValue([{ email: '' }]) };
+    dataSource = { query: jest.fn(), transaction: jest.fn((fn) => fn(manager)) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -159,11 +161,20 @@ describe('ClientsService', () => {
     await expect(service.createAndLink({ reservationId: 999, name: 'Test' } as any)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('createAndLink creates the client then links the reservation to it', async () => {
+  it('createAndLink creates the client and links the reservation in one transaction, then awards late points', async () => {
     reservationRepo.findOne.mockResolvedValue({ id: 5 });
     const client = await service.createAndLink({ reservationId: 5, name: 'Julie Martin' } as any);
-    expect(reservationRepo.update).toHaveBeenCalledWith({ id: 5 }, { client_id: client.id });
-    expect(rewardsService.syncPurchasePoints).toHaveBeenCalledWith(5);
+    expect(manager.getRepository).toHaveBeenCalledWith(Client);
+    expect(manager.update).toHaveBeenCalledWith(Reservation, { id: 5 }, { client_id: client.id });
+    expect(rewardsService.releasePurchasePoints).toHaveBeenCalledWith(manager, 5, client.id);
+    expect(rewardsService.awardIfCompleted).toHaveBeenCalledWith(5);
+  });
+
+  it('createAndLink creates no fiche when the link is refused', async () => {
+    reservationRepo.findOne.mockResolvedValue({ id: 5 });
+    rewardsService.releasePurchasePoints.mockRejectedValue(new BadRequestException('points déjà échangés'));
+    await expect(service.createAndLink({ reservationId: 5, name: 'Julie Martin' } as any)).rejects.toBeInstanceOf(BadRequestException);
+    expect(rewardsService.awardIfCompleted).not.toHaveBeenCalled();
   });
 
   it('link throws NotFoundException for a missing client', async () => {
@@ -173,24 +184,32 @@ describe('ClientsService', () => {
 
   it('link throws NotFoundException for a missing reservation', async () => {
     clientRepo.findOne.mockResolvedValue({ id: 1 });
-    reservationRepo.update.mockResolvedValue({ affected: 0 });
+    manager.update.mockResolvedValue({ affected: 0 });
     await expect(service.link(999, 1)).rejects.toBeInstanceOf(NotFoundException);
-    expect(rewardsService.syncPurchasePoints).not.toHaveBeenCalled();
+    expect(rewardsService.releasePurchasePoints).not.toHaveBeenCalled();
+    expect(rewardsService.awardIfCompleted).not.toHaveBeenCalled();
   });
 
-  it('link sets client_id on the reservation', async () => {
+  it('link sets client_id, moves the points in the same transaction, then awards late points', async () => {
     clientRepo.findOne.mockResolvedValue({ id: 1 });
-    reservationRepo.update.mockResolvedValue({ affected: 1 });
     await service.link(5, 1);
-    expect(reservationRepo.update).toHaveBeenCalledWith({ id: 5 }, { client_id: 1 });
-    expect(rewardsService.syncPurchasePoints).toHaveBeenCalledWith(5);
+    expect(manager.update).toHaveBeenCalledWith(Reservation, { id: 5 }, { client_id: 1 });
+    expect(rewardsService.releasePurchasePoints).toHaveBeenCalledWith(manager, 5, 1);
+    expect(rewardsService.awardIfCompleted).toHaveBeenCalledWith(5);
   });
 
-  it('unlink clears client_id on the reservation', async () => {
-    reservationRepo.update.mockResolvedValue({ affected: 1 });
+  it('link is refused (nothing awarded) when the current fiche already spent the points', async () => {
+    clientRepo.findOne.mockResolvedValue({ id: 1 });
+    rewardsService.releasePurchasePoints.mockRejectedValue(new BadRequestException('points déjà échangés'));
+    await expect(service.link(5, 2)).rejects.toBeInstanceOf(BadRequestException);
+    expect(rewardsService.awardIfCompleted).not.toHaveBeenCalled();
+  });
+
+  it('unlink clears client_id and releases the points in the same transaction', async () => {
     await service.unlink(5);
-    expect(reservationRepo.update).toHaveBeenCalledWith({ id: 5 }, { client_id: null });
-    expect(rewardsService.syncPurchasePoints).toHaveBeenCalledWith(5);
+    expect(manager.update).toHaveBeenCalledWith(Reservation, { id: 5 }, { client_id: null });
+    expect(rewardsService.releasePurchasePoints).toHaveBeenCalledWith(manager, 5, null);
+    expect(rewardsService.awardIfCompleted).not.toHaveBeenCalled();
   });
 
   it('findOne returns the loyalty balance (earnings minus redemptions) and the reward tiers', async () => {
@@ -215,7 +234,7 @@ describe('ClientsService', () => {
   });
 
   it('unlink throws NotFoundException for a missing reservation', async () => {
-    reservationRepo.update.mockResolvedValue({ affected: 0 });
+    manager.update.mockResolvedValue({ affected: 0 });
     await expect(service.unlink(999)).rejects.toBeInstanceOf(NotFoundException);
   });
 

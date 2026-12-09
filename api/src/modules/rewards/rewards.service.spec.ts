@@ -100,8 +100,64 @@ describe('RewardsService', () => {
     });
   });
 
-  describe('syncPurchasePoints', () => {
-    const sqlCalls = () => dataSource.query.mock.calls.map(([sql, params]) => [sql.replace(/\s+/g, ' ').trim(), params]);
+  describe('releasePurchasePoints (lien / déliaison, dans la transaction)', () => {
+    // Ligne purchase:7 de 10 pts appartenant à la fiche 1, dont le solde total vaut `balance`.
+    function managerWith(row: { client_id: number; points: number } | null, balance = 30) {
+      const query = jest.fn(async (sql: string, _params?: unknown[]) => {
+        if (sql.includes('SELECT client_id, points FROM loyalty_points')) return row ? [row] : [];
+        if (sql.includes('SUM(points)')) return [{ total: String(balance) }];
+        return [];
+      });
+      const sqls = () => query.mock.calls.map(([sql, params]) => [String(sql).replace(/\s+/g, ' ').trim(), params]);
+      return { manager: { query } as any, sqls };
+    }
+
+    it('moves the points to the new fiche on a re-link A -> B, without inserting anything', async () => {
+      const { manager, sqls } = managerWith({ client_id: 1, points: 10 });
+      await service.releasePurchasePoints(manager, 7, 2);
+      expect(sqls()).toContainEqual(['UPDATE loyalty_points SET client_id = $1 WHERE dedupe_key = $2', [2, 'purchase:7']]);
+      expect(sqls().some(([sql]) => /^(INSERT|DELETE)/.test(sql as string))).toBe(false);
+    });
+
+    it('removes the points on unlink', async () => {
+      const { manager, sqls } = managerWith({ client_id: 1, points: 10 });
+      await service.releasePurchasePoints(manager, 7, null);
+      expect(sqls()).toContainEqual(['DELETE FROM loyalty_points WHERE dedupe_key = $1', ['purchase:7']]);
+    });
+
+    it('locks the current fiche (like redeem) before reading its balance', async () => {
+      const { manager, sqls } = managerWith({ client_id: 1, points: 10 });
+      await service.releasePurchasePoints(manager, 7, null);
+      const order = sqls().map(([sql]) => sql as string);
+      const lock = order.findIndex((sql) => sql === 'SELECT id FROM clients WHERE id = $1 FOR UPDATE');
+      expect(lock).toBeGreaterThan(-1);
+      expect(lock).toBeLessThan(order.findIndex((sql) => sql.includes('SUM(points)')));
+    });
+
+    it.each([
+      ['re-link', 2],
+      ['unlink', null],
+    ])('refuses a %s once the points were already spent (no negative balance)', async (_label, target) => {
+      const { manager, sqls } = managerWith({ client_id: 1, points: 10 }, 5); // 10 gagnés, 5 restants
+      await expect(service.releasePurchasePoints(manager, 7, target)).rejects.toBeInstanceOf(BadRequestException);
+      expect(sqls().some(([sql]) => /^(UPDATE|DELETE)/.test(sql as string))).toBe(false);
+    });
+
+    it('allows it when the balance stays at exactly zero', async () => {
+      const { manager } = managerWith({ client_id: 1, points: 10 }, 10);
+      await expect(service.releasePurchasePoints(manager, 7, null)).resolves.toBeUndefined();
+    });
+
+    it('does nothing when the reservation earned no points, or stays on the same fiche', async () => {
+      for (const [row, target] of [[null, 2], [{ client_id: 2, points: 10 }, 2]] as const) {
+        const { manager, sqls } = managerWith(row);
+        await service.releasePurchasePoints(manager, 7, target);
+        expect(sqls()).toHaveLength(1);
+      }
+    });
+  });
+
+  describe('awardIfCompleted (après un lien)', () => {
     function mockReservation(row: unknown, rows: unknown[] = []) {
       dataSource.query.mockImplementation(async (sql: string) => {
         if (sql.includes('SELECT status, client_id')) return row ? [row] : [];
@@ -109,38 +165,36 @@ describe('RewardsService', () => {
         return [];
       });
     }
+    const inserts = () => dataSource.query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO loyalty_points'));
 
     it('earns the points of a reservation linked after it was completed', async () => {
       mockReservation({ status: 'completed', client_id: 3 }, [{ id: 7, client_id: 3, price_cents: 4000, addons_cents: '0', discount_percent: 0, discount_cents: 0 }]);
       clientRepo.findOne.mockResolvedValue({ id: 3, referred_by_client_id: null });
 
-      await service.syncPurchasePoints(7);
+      await service.awardIfCompleted(7);
 
-      expect(sqlCalls()).toContainEqual(['UPDATE loyalty_points SET client_id = $1 WHERE dedupe_key = $2', [3, 'purchase:7']]);
-      const insert = sqlCalls().find(([sql]) => sql.startsWith('INSERT INTO loyalty_points'));
-      expect(insert?.[1]).toEqual([3, 10, 'purchase', 'purchase:7']);
+      expect(inserts()).toHaveLength(1);
+      expect(inserts()[0][1]).toEqual([3, 10, 'purchase', 'purchase:7']);
     });
 
-    it('removes the points when a completed reservation is unlinked', async () => {
-      mockReservation({ status: 'completed', client_id: null });
+    it('inserts nothing for a completed reservation worth under 4 €', async () => {
+      mockReservation({ status: 'completed', client_id: 3 }, [{ id: 7, client_id: 3, price_cents: 300, addons_cents: '0', discount_percent: 0, discount_cents: 0 }]);
+      clientRepo.findOne.mockResolvedValue({ id: 3, referred_by_client_id: null });
 
-      await service.syncPurchasePoints(7);
+      await service.awardIfCompleted(7);
 
-      expect(sqlCalls()).toContainEqual(['DELETE FROM loyalty_points WHERE dedupe_key = $1', ['purchase:7']]);
-      expect(sqlCalls().some(([sql]) => sql.startsWith('INSERT'))).toBe(false);
+      expect(inserts()).toHaveLength(0);
     });
 
     it('does nothing for a reservation that is not completed yet', async () => {
       mockReservation({ status: 'confirmed', client_id: 3 });
-
-      await service.syncPurchasePoints(7);
-
+      await service.awardIfCompleted(7);
       expect(dataSource.query).toHaveBeenCalledTimes(1);
     });
 
-    it('swallows errors (must never block linking)', async () => {
+    it('swallows errors (the link itself is already saved)', async () => {
       dataSource.query.mockRejectedValue(new Error('db down'));
-      await expect(service.syncPurchasePoints(7)).resolves.toBeUndefined();
+      await expect(service.awardIfCompleted(7)).resolves.toBeUndefined();
     });
   });
 
