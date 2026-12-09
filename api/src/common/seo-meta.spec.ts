@@ -1,4 +1,9 @@
-import { isUnknownRoute, renderSeoHtml } from './seo-meta';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import express from 'express';
+import request from 'supertest';
+import { acceptsHtml, isUnknownRoute, renderSeoHtml, seoMetaMiddleware } from './seo-meta';
 
 const TEMPLATE = `<!doctype html><html><head>
 <title>Accueil</title>
@@ -56,5 +61,60 @@ describe('renderSeoHtml', () => {
     for (const p of ['/', '/services', '/admin', '/cgv', '/mon-rendez-vous/abc', '/api/services', '/uploads/x', '/healthz', '/favicon.svg', '/assets/index-abc.js']) {
       expect(isUnknownRoute(p)).toBe(false);
     }
+  });
+});
+
+describe('acceptsHtml', () => {
+  it('serves the full page to browsers and to robots that accept anything', () => {
+    expect(acceptsHtml('text/html,application/xhtml+xml,*/*;q=0.8')).toBe(true);
+    expect(acceptsHtml('*/*')).toBe(true);
+    expect(acceptsHtml(undefined)).toBe(true);
+    expect(acceptsHtml('')).toBe(true);
+  });
+
+  it('leaves non-HTML requests (JSON, images) to the default handling', () => {
+    expect(acceptsHtml('application/json')).toBe(false);
+    expect(acceptsHtml('image/avif,image/webp')).toBe(false);
+  });
+});
+
+describe('seoMetaMiddleware', () => {
+  // Gabarit réel minimal, sans bundle de prérendu (dist-ssr absent) : la page
+  // est servie avec ses balises mais sans contenu rendu, comme en repli.
+  let app: express.Express;
+  let dir: string;
+
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seo-meta-'));
+    fs.mkdirSync(path.join(dir, 'dist'));
+    fs.writeFileSync(path.join(dir, 'dist', 'index.html'), TEMPLATE);
+    app = express();
+    app.use(seoMetaMiddleware(path.join(dir, 'dist')));
+    app.use((_req, res) => res.status(299).send('suite'));
+  });
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it.each([['*/*'], ['text/html,application/xhtml+xml'], [undefined]])('serves a public page with its own tags for Accept %s', async (accept) => {
+    const req = request(app).get('/services');
+    const res = await (accept ? req.set('Accept', accept) : req.unset('Accept'));
+    expect(res.status).toBe(200);
+    expect(res.type).toBe('text/html');
+    expect(res.text).toMatch(/<link rel="canonical" href="[^"]*\/services" \/>/);
+  });
+
+  it('answers 404 for an unknown page requested with */*', async () => {
+    const res = await request(app).get('/nimporte-quoi').set('Accept', '*/*');
+    expect(res.status).toBe(404);
+  });
+
+  it.each([
+    ['/api/services', '*/*'],
+    ['/assets/index.js', '*/*'],
+    ['/robots.txt', '*/*'],
+    ['/services', 'application/json'],
+    ['/admin', '*/*'],
+  ])('leaves %s (Accept %s) to the next handler', async (url, accept) => {
+    const res = await request(app).get(url).set('Accept', accept);
+    expect(res.status).toBe(299);
   });
 });

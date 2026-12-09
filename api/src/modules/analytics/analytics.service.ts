@@ -26,7 +26,8 @@ const PATH_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<TrafficSource, string> = {
-  search: 'Recherche Google',
+  search: 'Moteurs de recherche',
+  ai: 'Assistants IA',
   direct: 'Accès direct',
   social: 'Réseaux sociaux',
   other: 'Autres sites',
@@ -65,6 +66,10 @@ export function classifySource(referrer: string | undefined, publicOrigin: strin
     // PUBLIC_ORIGIN misconfigured — fall through, treat as external.
   }
   if (host === originHost) return 'direct';
+
+  // Avant les moteurs : gemini.google.com contient « google. ».
+  const assistants = ['chatgpt.com', 'chat.openai.com', 'perplexity.ai', 'gemini.google.com', 'copilot.microsoft.com', 'claude.ai', 'chat.mistral.ai'];
+  if (assistants.some((s) => host === s || host.endsWith(`.${s}`))) return 'ai';
 
   const searchEngines = ['google.', 'bing.com', 'duckduckgo.com', 'yahoo.', 'qwant.com', 'ecosia.org'];
   if (searchEngines.some((s) => host.includes(s))) return 'search';

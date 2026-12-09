@@ -20,6 +20,14 @@ describe('classifySource', () => {
     expect(classifySource('https://www.bing.com/search?q=x', origin)).toBe('search');
   });
 
+  it('recognises AI assistants, before search engines', () => {
+    expect(classifySource('https://chatgpt.com/', origin)).toBe('ai');
+    expect(classifySource('https://www.perplexity.ai/search/abc', origin)).toBe('ai');
+    expect(classifySource('https://gemini.google.com/app', origin)).toBe('ai');
+    expect(classifySource('https://claude.ai/chat/x', origin)).toBe('ai');
+    expect(classifySource('https://notchatgpt.com/', origin)).toBe('other');
+  });
+
   it('recognises social networks', () => {
     expect(classifySource('https://www.instagram.com/', origin)).toBe('social');
     expect(classifySource('https://l.facebook.com/l.php', origin)).toBe('social');
@@ -118,7 +126,7 @@ describe('AnalyticsService', () => {
     expect(stats.provenance).toEqual([
       { key: 'instagram', link: true, name: null, visits: 2, pct: 50, bookings: 1 },
       { key: 'facebook', link: true, name: null, visits: 1, pct: 25, bookings: 0 },
-      { key: 'search', link: false, name: 'Recherche Google', visits: 1, pct: 25, bookings: null },
+      { key: 'search', link: false, name: 'Moteurs de recherche', visits: 1, pct: 25, bookings: null },
       { key: 'gbp', link: true, name: null, visits: 0, pct: 0, bookings: 1 },
     ]);
   });
