@@ -378,6 +378,16 @@ export class MailService {
           revealAddress ? ` — ${mapsLinkHtml(siteConfig.siteAddress)}` : " — l'adresse exacte vous sera communiquée à la confirmation"
         }</p>`;
 
+    // Waze place mal l'adresse du studio : les client·e·s doivent passer par
+    // Google Maps. Encadré bien visible, seulement là où l'adresse est donnée.
+    const studioDirections =
+      !input.atClientHome && revealAddress
+        ? `<div style="margin:12px 0 16px;padding:12px 14px;border-radius:8px;background:#FFF4E5;border-left:4px solid #D97706;">
+          <p style="margin:0 0 4px;font-weight:bold;">⚠️ Pour venir, utilisez Google Maps et pas Waze</p>
+          <p style="margin:0;">Waze envoie au mauvais endroit pour cette adresse. <a href="${mapsUrl(siteConfig.siteAddress)}" style="color:#9A5F4B;font-weight:bold;">Ouvrir l'itinéraire dans Google Maps</a></p>
+        </div>`
+        : '';
+
     return `
       <div style="font-family: Segoe UI, Arial, sans-serif; color:#3A2E27; max-width:560px; margin:0 auto;">
         <img src="${config.PUBLIC_ORIGIN}/logo-email.png" alt="${escapeHtml(siteConfig.siteName)}" width="140" style="display:block;margin:0 0 16px;" />
@@ -385,6 +395,7 @@ export class MailService {
         <p>${introHtml}</p>
         <p style="margin:16px 0 4px;"><strong>Date :</strong> ${formatDateFr(input.date)}</p>
         ${locationLine}
+        ${studioDirections}
         ${statusLabel ? `<p style="margin:0 0 16px;"><strong>Statut :</strong> ${escapeHtml(statusLabel)}</p>` : ''}
         <table style="border-collapse:collapse;width:100%;margin:12px 0;">
           <thead>
@@ -425,9 +436,12 @@ export class MailService {
 // tap straight through instead of copy-pasting into a maps app themselves.
 // Degrades gracefully to plain address text in the plain-text email part
 // (htmlToText strips tags), same as every other link in these templates.
+function mapsUrl(address: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
+
 function mapsLinkHtml(address: string): string {
-  const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-  return `<a href="${url}" style="color:#9A5F4B;">${escapeHtml(address)}</a>`;
+  return `<a href="${mapsUrl(address)}" style="color:#9A5F4B;">${escapeHtml(address)}</a>`;
 }
 
 function escapeHtml(str: string): string {

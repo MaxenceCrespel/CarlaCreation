@@ -79,6 +79,23 @@ describe('MailService — studio address privacy', () => {
     );
   });
 
+  it.each([
+    ['the confirmation', (svc: InstanceType<typeof MailService>) => svc.sendStatusUpdate({ ...baseInput, status: 'confirmed' })],
+    ['the reminder', (svc: InstanceType<typeof MailService>) => svc.sendReminder(baseInput)],
+  ])('tells studio clients to use Google Maps, not Waze, in %s', async (_label, send) => {
+    await send(service);
+    const { html, text } = sendMail.mock.calls[0][0];
+    expect(html).toContain('utilisez Google Maps et pas Waze');
+    expect(html).toContain("Ouvrir l'itinéraire dans Google Maps");
+    expect(text).toContain('pas Waze');
+  });
+
+  it('shows no Waze warning while the studio address is still hidden, nor for an à-domicile booking', async () => {
+    await service.sendBookingReceived(baseInput);
+    await service.sendStatusUpdate({ ...baseInput, status: 'confirmed', atClientHome: true, clientAddress: '9 avenue du Test, 59000 Lille' });
+    for (const [{ html }] of sendMail.mock.calls) expect(html).not.toContain('Waze');
+  });
+
   it('renders an à-domicile client\'s address as a clickable Google Maps link too', async () => {
     const homeInput = { ...baseInput, atClientHome: true, clientAddress: '9 avenue du Test, 59000 Lille' };
     await service.sendBookingReceived(homeInput);
